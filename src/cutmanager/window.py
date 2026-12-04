@@ -19,9 +19,12 @@ from PySide6.QtWidgets import (
     QTableWidgetItem, QToolButton, QVBoxLayout, QWidget,
 )
 
-from .layout import Asset, Settings, image_tiles, impose, index_for, marks_for, notes_for
+from .layout import (
+    Asset, Settings, XLA_BARCODE_HEIGHT, XLA_BARCODE_WIDTH, XLA_CONTROL_OFFSET,
+    image_tiles, impose, index_for, marks_for, notes_for, xla_enabled, xla_placement_fits,
+)
 from .formats import SOURCE_FILTERS, SUPPORTED
-from .output import export_job, inspect, job_outputs, thumbnail
+from .output import barcode_image, barcode_key, export_job, inspect, job_outputs, thumbnail
 from .sidebar import Sidebar
 
 ASSETS = Path(__file__).with_name("assets")
@@ -76,6 +79,8 @@ class Window(QMainWindow):
         self.prefs = QSettings("DevStudio", "CutManager")
         self.assets, self.sheets, self.jobs = [], [], []
         self.cache = OrderedDict()
+        self.barcode_cache = OrderedDict()
+        self.barcode_busy = False
         self.pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="CutManager")
         self.thumb_busy = False
         self.project_path = None
@@ -128,7 +133,10 @@ class Window(QMainWindow):
         splitter.setCollapsible(1, False)
         self.make_menu()
         try:
-            self.sidebar.apply(Settings(**json.loads(self.prefs.value("settings", "{}"))))
+            saved = json.loads(self.prefs.value("settings", "{}"))
+            if not self.prefs.value("xlaSettingsV1", False, type=bool):
+                saved = self.migrate_xla(saved)
+            self.sidebar.apply(Settings(**saved))
         except (TypeError, ValueError, KeyError):
             self.sidebar.apply(Settings())
         if self.sidebar.hot_start.isChecked() and self.hot_folder:
@@ -142,7 +150,7 @@ class Window(QMainWindow):
         for icon, label, action in (
             ("open", "Apri file", self.choose_files), ("hotfolder", "Hot folder", self.configure_hot_folder),
             ("destination", "Destinazione", self.choose_destination),
-            ("preview", "Anteprima", self.zoom_fit), ("export", "Esporta", self.choose_export),
+            ("preview", "Anteprima", self.refresh_preview), ("export", "Esporta", self.choose_export),
             ("report", "Rapporto", self.show_report),
         ):
             if icon == "report":
@@ -175,6 +183,12 @@ class Window(QMainWindow):
         edit.addAction("Rimuovi selezione", self.remove)
         edit.addAction("Preferenze output…", self.sidebar.output_dialog)
         edit.addAction("Ripristina impostazioni", self.reset)
+
+    @staticmethod
+    def migrate_xla(saved):
+        if not saved.get("barcode_url") and not saved.get("barcode_cache"):
+            saved = dict(saved, barcode=True)
+        return saved
 
     def settings(self):
         return self.sidebar.settings()
@@ -419,11 +433,6 @@ class Window(QMainWindow):
                 scene.addRect(mark.x, mark.y, mark.w, mark.h, QPen(QColor("#d00085"), 0))
             else:
                 scene.addRect(mark.x, mark.y, mark.w, mark.h, none, QBrush(QColor(mark.color)))
-        if s.barcode or s.legacy_barcode:
-            for code in barcodes:
-                if 0 <= code.x <= sheet.width - 121:
-                    pen = QPen(QColor("#56768b"), 0, Qt.PenStyle.DashLine)
-                    scene.addRect(code.x, code.y, 121, 12, pen, QBrush())
         for caption, x, y, w, h in notes_for(sheet, s, barcodes):
             if w > 0 and h > 0:
                 clip = scene.addRect(x, y, w, h, none, QBrush(Qt.GlobalColor.white))
@@ -439,7 +448,75 @@ class Window(QMainWindow):
                 scale = size / max(pix.width(), pix.height())
                 item.setScale(scale)
                 item.setPos(x + (size - scale * pix.width()) / 2, y + (size - scale * pix.height()) / 2)
-        self.sheet_info.setText(f"{sheet.width:g} × {sheet.height:g} mm  ·  {len(sheet.rows)} righe  ·  {len(sheet.frames)} copie")
+        xla_status = ""
+        if xla_enabled(s):
+            ready = errors = 0
+            for code in barcodes:
+                if not xla_placement_fits(sheet, code):
+                    errors += 1
+                    continue
+                key = barcode_key(code, s)
+                pix = self.barcode_cache.get(key)
+                if isinstance(pix, QPixmap):
+                    item = scene.addPixmap(pix.transformed(QTransform().rotate(code.rotation)))
+                    item.setPos(code.x, code.y)
+                    item.setTransform(QTransform.fromScale(XLA_BARCODE_WIDTH / pix.width(),
+                                                           XLA_BARCODE_HEIGHT / pix.height()))
+                    ready += 1
+                else:
+                    color = QColor("#a83835" if isinstance(pix, str) else "#949494")
+                    marker = scene.addRect(code.x, code.y, XLA_BARCODE_WIDTH, XLA_BARCODE_HEIGHT,
+                                           none, QBrush(color))
+                    marker.setToolTip(pix if isinstance(pix, str) else "Barcode Fotoba XLA in caricamento")
+                    errors += isinstance(pix, str)
+            xla_status = f" · XLA {ready}/{len(barcodes)} barcode"
+            if errors:
+                xla_status += f" · {errors} non disponibili"
+            if any(row[0].h < XLA_CONTROL_OFFSET for row in sheet.rows):
+                xla_status += " · righe corte: dentini parziali"
+        self.sheet_info.setText(f"{sheet.width:g} × {sheet.height:g} mm  ·  {len(sheet.rows)} righe  ·  {len(sheet.frames)} copie" + xla_status)
+
+    def load_xla_preview(self):
+        if not self.sheets or self.barcode_busy or not xla_enabled(self.shown_settings):
+            return
+        s = self.shown_settings
+        page = self.sheets[self.page_number.value() - 1]
+        _, codes = marks_for(page, s)
+        unique = {barcode_key(code, s): code for code in codes if xla_placement_fits(page, code)}
+        incoming = [(key, code) for key, code in unique.items() if key not in self.barcode_cache][:6]
+        if not incoming:
+            return
+        self.barcode_busy = True
+
+        def load():
+            results = []
+            for key, code in incoming:
+                try:
+                    results.append((key, barcode_image(code, s)))
+                except (OSError, ValueError) as exc:
+                    results.append((key, str(exc)))
+            return results
+
+        def ready(results):
+            self.barcode_busy = False
+            for key, value in results:
+                self.barcode_cache[key] = value if isinstance(value, str) else QPixmap.fromImage(ImageQt(value))
+            # Keep barcodes for the visible page when trimming old preview assets.
+            if len(unique) < 256:
+                for key in unique:
+                    if key in self.barcode_cache:
+                        self.barcode_cache.move_to_end(key)
+                while len(self.barcode_cache) > 256:
+                    self.barcode_cache.popitem(last=False)
+            self.paint_sheet()
+            self.load_xla_preview()
+
+        self.run_job(None, load, ready)
+
+    def refresh_preview(self):
+        for key in [key for key, value in self.barcode_cache.items() if isinstance(value, str)]:
+            del self.barcode_cache[key]
+        self.zoom_fit()
 
     def load_previews(self):
         if not self.sheets or self.thumb_busy:
@@ -477,6 +554,7 @@ class Window(QMainWindow):
     def zoom_fit(self, *_):
         self.paint_sheet()
         self.load_previews()
+        self.load_xla_preview()
         self.view.fit_page()
 
 
@@ -514,7 +592,7 @@ class Window(QMainWindow):
         if not path.lower().endswith(".cutmanager"):
             path += ".cutmanager"
         try:
-            doc = {"version": 1, "assets": [asdict(a) for a in self.assets],
+            doc = {"version": 2, "assets": [asdict(a) for a in self.assets],
                    "settings": asdict(self.settings()), "destination": self.output_dir.text()}
             Path(path).write_text(json.dumps(doc, ensure_ascii=False, indent=2), encoding="utf-8")
             self.project_path = path
@@ -530,9 +608,10 @@ class Window(QMainWindow):
             return
         try:
             doc = json.loads(Path(path).read_text(encoding="utf-8"))
-            if doc["version"] != 1:
+            if doc["version"] not in (1, 2):
                 raise ValueError("Versione del lavoro non supportata.")
-            s = Settings(**doc["settings"])
+            values = self.migrate_xla(doc["settings"]) if doc["version"] == 1 else doc["settings"]
+            s = Settings(**values)
             assets = [Asset(**a) for a in doc["assets"]]
             missing = [a.title for a in assets if not Path(a.path).is_file()]
             if missing:
@@ -787,6 +866,7 @@ class Window(QMainWindow):
             return
         try:
             self.prefs.setValue("settings", json.dumps(asdict(self.settings())))
+            self.prefs.setValue("xlaSettingsV1", True)
         except ValueError:
             pass
         self.pool.shutdown(wait=False, cancel_futures=True)

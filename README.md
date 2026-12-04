@@ -11,12 +11,24 @@ Prima versione Windows del montaggio per Fotoba. Il pacchetto di sviluppo si avv
 4. Controlla l’anteprima. Le colonne della lista permettono di modificare dimensioni, copie e rotazione.
 5. Seleziona **Esporta** per generare il PDF vettoriale o il TIFF RGB alla risoluzione scelta.
 
-Il barcode Fotoba è opzionale. Attivalo e indica una cartella cache con i PNG
-compatibili oppure l’URL del servizio che restituisce il barcode per i parametri `Cut1`,
-`Cut2` e, se presente, `Jobcode`. In assenza di risposta utilizzabile l’esportazione
-segnala errore. L’anteprima indica lo spazio riservato. L’opzione **Hot folder** può
-importare automaticamente i file oppure esportarli individualmente in una cartella
-distinta. Il lavoro `.cutmanager` conserva riferimenti ai file sorgenti e impostazioni.
+Con **Fotoba** selezionato, il barcode per **XLA Series** è attivo per
+impostazione predefinita. Il servizio storico riceve la sequenza `Cut1`,
+`Cut2`, ecc. e, se abilitato, `Jobcode`. L’anteprima carica il PNG reale dal
+servizio o dalla cache. Il PDF lo inserisce in 121 × 12 mm. Se manca un barcode
+richiesto l’export segnala errore. Da **Barcode XLA…** si può disattivare la
+generazione, scegliere la cache o impostare un URL alternativo. La configurazione
+XLA usa 4 mm di passo X e un massimo di cinque immagini affiancate.
+
+Il barcode viene stampato sulla prima riga e a ogni cambio della sequenza delle
+lame. La barra verticale porta una tacca bianca di 2 × 3 mm a 183 mm dal fondo
+(origine del rettangolo). La seconda è a 198 mm e indica che la riga successiva
+mantiene le posizioni. Le copie continue con una sequenza uniforme mantengono la
+seconda tacca sull’ultima riga del PDF `_cpyN`. Le tacche si disegnano alle quote
+originali quando rientrano nella riga. L’anteprima segnala le righe corte.
+
+L’opzione **Hot Folder** può importare automaticamente i file oppure esportarli
+in una cartella distinta. Il lavoro `.cutmanager` conserva riferimenti ai file
+sorgenti e impostazioni.
 
 ## Spalla sinistra di ImposeFotoba
 
@@ -31,8 +43,8 @@ White Gap in mm. L’altezza automatica mostra la misura calcolata.
   White e White Gap. Il calcolo automatico confronta la lunghezza dei montaggi.
 - **Image FIT**: contenimento, riempimento o dimensione reale, orientamento e ordine.
 - **Cut Mark**: crocini, Fotoba, Gera o CutContour, offset ai margini, posizioni,
-  opzioni barcode e Index Print. FTP seleziona il servizio HTTP usato dal sorgente
-  storico se non è stato impostato un URL personalizzato.
+  opzioni barcode XLA e Index Print. FTP conserva l’attivazione del servizio
+  storico per le configurazioni esistenti.
 - **Multiple copies special settings**: esporta la coppia PDF `_cpyN` e
   `_End_of_Order`. Close Order aggiunge la chiusura al secondo file.
 - **Hot Folder**: configurazione delle cartelle, sottocartelle, avvio automatico,

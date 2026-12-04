@@ -45,7 +45,8 @@ class LayoutTest(unittest.TestCase):
                 self.assertEqual(page.Resources.ColorSpace.SpotWhite[1], "/Spot white")
                 self.assertEqual(page.Resources.XObject.Im0.ColorSpace, "/DeviceCMYK")
             target = root / "vector.pdf"
-            export(target, impose(inspect(pdf), Settings(width=1200)), Settings(width=1200))
+            regular = Settings(width=1200, barcode=False)
+            export(target, impose(inspect(pdf), regular), regular)
             with Pdf.open(target) as doc:
                 self.assertEqual(doc.pages[0].Resources.XObject.Im0.Subtype, "/Form")
             self.assertTrue(thumbnail(str(target), 0).width > 0)
@@ -64,7 +65,7 @@ class LayoutTest(unittest.TestCase):
             self.assertAlmostEqual(jpeg.width, 25.4)
             self.assertAlmostEqual(jpeg.height, 25.4)
             self.assertEqual(len(inspect(tif)), 2)
-            s = Settings(width=200)
+            s = Settings(width=200, barcode=False)
             dest = root / "mixed.pdf"
             export(dest, impose([jpeg, *inspect(tif)], s), s)
             with Pdf.open(dest) as doc:
@@ -100,7 +101,7 @@ class LayoutTest(unittest.TestCase):
             a, = inspect(src)
             s = Settings(width=200, minimum_height=100, bleed=2, bleed_fit="Mirror",
                          multiple=True, close_order=True, run_copies=12, label=True,
-                         label_outside=True, index_band=True)
+                         label_outside=True, index_band=True, barcode=False)
             sheet, = impose([a], s)
             f, = sheet.frames
             tiles = list(image_tiles(f, s))
@@ -115,12 +116,51 @@ class LayoutTest(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 export_job(root / "order.pdf", [a], s)
 
+    def test_xla_notches_indicate_next_row_and_keep_trailing_copy(self):
+        a, b = Asset("a.png", 0, 100, 240, copies=2), Asset("b.png", 0, 120, 240)
+        s = Settings(width=250, max_columns=1, keep_orientation=True)
+        sheet, = impose([a, b], s)
+        marks, codes = marks_for(sheet, s)
+        self.assertEqual([code.cuts for code in codes], [(30, 1070), (30, 1270)])
+        self.assertEqual([(code.x, code.y) for code in codes], [(46, 2), (46, 510)])
+        expected = [([183, 198], 0), ([183], 1), ([183], 2)]
+        for offsets, i in expected:
+            frame = sheet.rows[i][0]
+            for offset in (183, 198):
+                point = (frame.x - 3, frame.y + frame.h - offset)
+                self.assertEqual(any((m.x, m.y) == point and (m.w, m.h) == (2, 3) and m.color == "white"
+                                     for m in marks), offset in offsets)
+        copies = replace(s, continuous_xla=True, omit_last=True)
+        repeated, = impose([a], copies)
+        last = repeated.rows[-1][0]
+        marks, _ = marks_for(repeated, copies)
+        self.assertTrue(any(m.y == last.y + last.h - 198 and m.h == 3 and m.color == "white" for m in marks))
+
+    def test_xla_cache_barcode_written_without_interpolation(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            src = root / "image.png"
+            Image.new("RGB", (100, 240), "orange").save(src, dpi=(254, 254))
+            a = replace(inspect(src)[0], width=100, height=240)
+            s = Settings(width=250, keep_orientation=True, order_id=12, barcode_cache=str(root))
+            sheet, = impose([a], s)
+            code, = marks_for(sheet, s)[1]
+            fixture = Image.new("RGB", (100, 15), "white")
+            fixture.paste("black", (3, 0, 10, 15))
+            fixture.save(root / (code.query(s.order_id).replace("&", "_") + ".png"))
+            out = root / "out.pdf"
+            export(out, [sheet], s)
+            with Pdf.open(out) as pdf:
+                barcode = pdf.pages[0].Resources.XObject.Im1
+                self.assertEqual((barcode.Width, barcode.Height), (100, 15))
+                self.assertFalse(barcode.Interpolate)
+
     def test_tiff_dpi(self):
         with TemporaryDirectory() as folder:
             root = Path(folder)
             src = root / "sample.png"
             Image.new("RGB", (72, 72), "orange").save(src, dpi=(72, 72))
-            settings = Settings(width=100, minimum_height=100, dpi=72)
+            settings = Settings(width=100, minimum_height=100, dpi=72, barcode=False)
             out = root / "montage.tiff"
             export(out, impose(inspect(src), settings), settings)
             with Image.open(out) as image:

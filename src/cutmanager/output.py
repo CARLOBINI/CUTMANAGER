@@ -4,11 +4,12 @@ from array import array
 from contextlib import ExitStack, closing
 from dataclasses import replace
 from io import BytesIO
+import os
 from math import isfinite
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from threading import RLock
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlunsplit
 from urllib.request import urlopen
 import sys
 import zlib
@@ -18,7 +19,10 @@ from pikepdf import Array, Dictionary, Matrix, Name, Pdf
 import pypdfium2 as pdfium
 
 from .formats import is_vector, vector_source, raster_source
-from .layout import Asset, image_tiles, index_for, impose, marks_for, notes_for
+from .layout import (
+    Asset, XLA_BARCODE_HEIGHT, XLA_BARCODE_WIDTH, image_tiles, index_for, impose,
+    marks_for, notes_for, xla_enabled, xla_placement_fits,
+)
 
 
 PT = 72 / 25.4
@@ -132,29 +136,61 @@ def image_object(pdf, image):
     return result
 
 
+XLA_SERVICE = "http://barcode4.miprocs.com/api/img"
+
+
+def barcode_key(barcode, settings):
+    return settings.barcode_url or XLA_SERVICE, settings.barcode_cache, barcode.query(settings.order_id)
+
+
+def checked_barcode(file):
+    with Image.open(file) as image:
+        if image.format != "PNG" or not 1 <= image.height <= 4000 or not 4 * image.height <= image.width <= 10000:
+            raise ValueError("Il servizio XLA deve restituire un barcode PNG orizzontale.")
+        rgb = image.convert("RGB")
+        low, high = rgb.convert("L").getextrema()
+        if low >= 64 or high <= 192:
+            raise ValueError("Il barcode XLA restituito non contiene barre leggibili.")
+        return rgb
+
+
 def barcode_image(barcode, settings):
-    query = barcode.query(settings.order_id)
+    url, selected_cache, query = barcode_key(barcode, settings)
     filename = query.replace("&", "_") + ".png"
-    cache = Path(settings.barcode_cache) / filename if settings.barcode_cache else None
-    if cache and cache.is_file():
-        with Image.open(cache) as image:
-            return image.convert("RGB")
-    url = settings.barcode_url or ("http://barcode4.miprocs.com/api/img" if settings.legacy_barcode else "")
-    if not url:
-        raise ValueError(f"Barcode Fotoba assente dalla cache ({query}). Configura il servizio o disattiva il barcode.")
+    default_cache = Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".cache") / "DevStudio" / "CutManager" / "barcodefotoba"
+    cache = (Path(selected_cache) if selected_cache else default_cache) / filename
+    candidates = [cache]
+    if url == XLA_SERVICE and not selected_cache:
+        candidates.append(Path("C:/cut-manager/main_inf/barcodefotoba") / filename)
+    for candidate in candidates:
+        if candidate.is_file():
+            try:
+                return checked_barcode(candidate)
+            except (OSError, ValueError):
+                continue
     parts = urlsplit(url)
     if parts.scheme not in ("https", "http") or not parts.netloc:
-        raise ValueError("Indirizzo del servizio barcode non valido.")
-    joiner = "&" if parts.query else "?"
-    with urlopen(url + joiner + query, timeout=8) as response:
-        encoded = response.read(2_000_001)
-    if len(encoded) > 2_000_000:
-        raise ValueError("Risposta barcode troppo grande.")
-    with Image.open(BytesIO(encoded)) as image:
-        normalized = image.convert("RGB")
-    if cache:
+        raise ValueError("Indirizzo del servizio barcode XLA non valido.")
+    target = urlunsplit(parts._replace(query="&".join(filter(None, (parts.query, query))), fragment=""))
+    try:
+        with urlopen(target, timeout=6) as response:
+            encoded = response.read(2_000_001)
+        if len(encoded) > 2_000_000:
+            raise ValueError("Risposta barcode XLA troppo grande.")
+        normalized = checked_barcode(BytesIO(encoded))
+    except (OSError, ValueError) as exc:
+        raise ValueError(f"Barcode Fotoba XLA non disponibile ({query}): {exc}") from exc
+    temp = None
+    try:
         cache.parent.mkdir(parents=True, exist_ok=True)
-        normalized.save(cache, format="PNG")
+        temp = temporary_next_to(cache)
+        temp.write_bytes(encoded)
+        temp.replace(cache)
+    except OSError:
+        pass
+    finally:
+        if temp is not None:
+            temp.unlink(missing_ok=True)
     return normalized
 
 
@@ -301,16 +337,19 @@ def page_stream(pdf, sheet, s, sources, barcodes_cache):
         ops.extend(("q", operator((w * factor, 0, 0, h * factor,
                                    (x + (size-w)/2) * factor, H - (y + (size+h)/2) * factor), "cm"),
                     name + " Do", "Q"))
-    if s.barcode or s.legacy_barcode:
+    if xla_enabled(s):
         for code in barcodes:
-            if code.x < 0 or code.x + 121 > sheet.width:
-                raise ValueError("Larghezza insufficiente per il barcode Fotoba da 121 mm.")
+            if not xla_placement_fits(sheet, code):
+                raise ValueError("Lo spazio disponibile non basta per il barcode Fotoba XLA da 121 × 12 mm.")
             if code.cuts not in barcodes_cache:
-                barcodes_cache[code.cuts] = image_object(pdf, barcode_image(code, s))
+                obj = image_object(pdf, barcode_image(code, s))
+                obj.Interpolate = False
+                barcodes_cache[code.cuts] = obj
             name = register(barcodes_cache[code.cuts])
-            values = (121 * factor, 0, 0, 12 * factor, code.x * factor, H - (code.y + 12) * factor)
+            w, h = XLA_BARCODE_WIDTH, XLA_BARCODE_HEIGHT
+            values = (w * factor, 0, 0, h * factor, code.x * factor, H - (code.y + h) * factor)
             if code.rotation:
-                values = (-121 * factor, 0, 0, -12 * factor, (code.x + 121) * factor, H - code.y * factor)
+                values = (-w * factor, 0, 0, -h * factor, (code.x + w) * factor, H - code.y * factor)
             ops.extend(("q", operator(values, "cm"), name + " Do", "Q"))
     page.obj.Contents = pdf.make_stream(("\n".join(ops) + "\n").encode("ascii"))
 
@@ -384,7 +423,7 @@ def job_outputs(path, settings):
     if not 1 <= settings.run_copies <= 100000:
         raise ValueError("Numero copie speciali non valido.")
     variants = [(f"_cpy{settings.run_copies}", True), ("_End_of_Order", not settings.close_order)]
-    return [(effective.with_name(effective.stem + ending + effective.suffix), replace(settings, omit_last=omit))
+    return [(effective.with_name(effective.stem + ending + effective.suffix), replace(settings, omit_last=omit, continuous_xla=ending.startswith("_cpy")))
             for ending, omit in variants]
 
 

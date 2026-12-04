@@ -51,7 +51,7 @@ class Settings:
     border_color: str = "#ffffff"
     cmyk_marks: bool = True
     label: bool = False
-    barcode: bool = False
+    barcode: bool = True
     legacy_barcode: bool = False
     barcode_cache: str = ""
     barcode_url: str = ""
@@ -78,6 +78,7 @@ class Settings:
     multiple: bool = False
     run_copies: int = 100
     close_order: bool = False
+    continuous_xla: bool = False
 
 
 @dataclass(frozen=True)
@@ -108,6 +109,32 @@ class Mark:
     w: float
     h: float
     color: str
+
+
+XLA_BARCODE_WIDTH = 121
+XLA_BARCODE_HEIGHT = 12
+XLA_GAP = 4
+XLA_MAX_COLUMNS = 5
+XLA_NOTCH_WIDTH = 2
+XLA_NOTCH_HEIGHT = 3
+XLA_CONTROL_OFFSET = 183
+XLA_KEEP_OFFSET = 198
+
+
+def xla_enabled(settings):
+    return settings.marks == "Fotoba" and (settings.barcode or settings.legacy_barcode)
+
+
+def xla_cut_positions(row):
+    cuts = [30]
+    for frame in row:
+        cuts.append(cuts[-1] + int(frame.w * 10 + .5) + 40)
+    return tuple(cuts)
+
+
+def xla_placement_fits(sheet, barcode):
+    return (barcode.x >= 0 and barcode.y >= 0 and barcode.x + XLA_BARCODE_WIDTH <= sheet.width + .001
+            and barcode.y + XLA_BARCODE_HEIGHT <= sheet.height + .001)
 
 
 @dataclass(frozen=True)
@@ -194,6 +221,9 @@ def _impose(assets, s):
     right = max(s.right, s.left + 5 if s.duplex else 5) if fotoba else s.right + pad
     top = max(s.top, 14) if fotoba else s.top + pad
     gap_x, gap_y = (max(4, s.gap_x), max(14, s.gap_y)) if fotoba else (s.gap_x, s.gap_y)
+    max_columns = min(s.max_columns, XLA_MAX_COLUMNS) if xla_enabled(s) else s.max_columns
+    if xla_enabled(s):
+        gap_x = XLA_GAP
     gap_y += extra
     footer = (0 if not fotoba or s.omit_last else 14) + extra + pad
     width = s.width - left - right
@@ -237,7 +267,7 @@ def _impose(assets, s):
             matches = [size for size in sizes if x + size[1] <= s.width - right + 1e-6
                        and (not fotoba or abs(size[2] - row_h) <= tolerance)
                        and y + max(size[2], row_h) + s.bottom + footer <= height + 1e-6]
-            if len(row) >= s.max_columns or not matches:
+            if len(row) >= max_columns or not matches:
                 close_row()
                 plan = sizes[0]
             else:
@@ -315,11 +345,13 @@ def marks_for(sheet, s):
         add(left, y + 4, right - left, 2)
         add(left, y + 8, right - left, 2)
 
+    signatures = [xla_cut_positions(row) for row in sheet.rows]
+    y_front = [row[0].y - 13 for row in sheet.rows]
     previous = None
+    changed_in_run = False
     for row in sheet.rows:
-        y = row[0].y
         if not contour:
-            band(y - 14)
+            band(row[0].y - 14)
     end = max(f.y + f.h for f in sheet.frames) + label_space(s)
     if not s.omit_last:
         band(end)
@@ -338,18 +370,16 @@ def marks_for(sheet, s):
         for f in row[1:]:
             add(f.x - 3, f.y, 2, f.h)
         add(last.x + last.w + 1, last.y, 4, last.h)
-        cuts = [30]
-        for f in row:
-            cuts.append(cuts[-1] + int(f.w * 10 + .5) + 40)
-        signature = tuple(cuts)
-        next_widths = [f.w for f in sheet.rows[i + 1]] if i + 1 < len(sheet.rows) else []
-        same_next = len(row) == len(next_widths) and all(abs(f.w - w) < .05 for f, w in zip(row, next_widths))
-        if first.h >= 183:
-            add(rail + 2, first.y + first.h - 183, 2, 3, "white")
-        if same_next and first.h >= 198:
-            add(rail + 2, first.y + first.h - 198, 2, 3, "white")
+        signature = signatures[i]
+        following = signatures[i + 1] if i + 1 < len(signatures) else None
+        if following is not None and following != signature:
+            changed_in_run = True
+        hold = following == signature or (following is None and s.continuous_xla and not changed_in_run)
+        for offset in ((XLA_CONTROL_OFFSET, XLA_KEEP_OFFSET) if hold else (XLA_CONTROL_OFFSET,)):
+            if first.h >= offset:
+                add(rail + 2, first.y + first.h - offset, XLA_NOTCH_WIDTH, XLA_NOTCH_HEIGHT, "white")
         if signature != previous:
-            barcodes.append(Barcode(first.x + 31, first.y - 13, signature))
+            barcodes.append(Barcode(first.x + 31, y_front[i], signature))
         previous = signature
     if s.duplex and not contour:
         rail2 = sheet.width - s.left - 4
@@ -357,22 +387,24 @@ def marks_for(sheet, s):
         first_rail = sheet.rows[0][0].x - 5
         far_edge = max(f.x + f.w for f in sheet.frames) + 5
         extent = round((far_edge - first_rail) * 10)
+        back_signatures = []
+        for signature in signatures:
+            cuts = tuple(extent - value for value in reversed(signature))
+            if len(cuts) < 6 and cuts[0] > 1000:
+                cuts = (300, *cuts)
+            back_signatures.append(cuts)
         previous_back = None
         for i in range(len(sheet.rows) - 1, -1, -1):
             row = sheet.rows[i]
-            next_band = sheet.rows[i + 1][0].y - 14 if i + 1 < len(sheet.rows) else end
-            sequence = [30]
-            for frame in row:
-                sequence.append(sequence[-1] + int(frame.w * 10 + .5) + 40)
-            cuts = tuple(extent - value for value in reversed(sequence))
-            if len(cuts) < 6 and cuts[0] > 1000:
-                cuts = (300, *cuts)
+            next_band = y_front[i + 1] if i + 1 < len(sheet.rows) else end
+            cuts = back_signatures[i]
             if cuts != previous_back and (i + 1 < len(sheet.rows) or not s.omit_last):
-                index = far_edge - 36 - 121
+                index = far_edge - 36 - XLA_BARCODE_WIDTH
                 barcodes.append(Barcode(index, next_band, cuts, 180))
-            prior_band = row[0].y - 14
-            if row[0].h >= 183:
-                add(rail2, prior_band + 183, 2, 3, "white")
+            hold = i > 0 and back_signatures[i - 1] == cuts
+            for offset in ((XLA_CONTROL_OFFSET, XLA_KEEP_OFFSET) if hold else (XLA_CONTROL_OFFSET,)):
+                if y_front[i] + offset + XLA_NOTCH_HEIGHT <= row[0].y + row[0].h:
+                    add(rail2, y_front[i] + offset, XLA_NOTCH_WIDTH, XLA_NOTCH_HEIGHT, "white")
             previous_back = cuts
     return result, barcodes
 
@@ -384,10 +416,10 @@ def notes_for(sheet, s, barcodes):
             yield (f.asset.title, f.x + 1, y, max(0, f.w - 2), s.label_height)
     if s.print_positions:
         for code in barcodes:
-            x = code.x - s.index_width if code.rotation else code.x + 121
+            x = code.x - s.index_width if code.rotation else code.x + XLA_BARCODE_WIDTH
             w = min(s.index_width, sheet.width - x)
             if x >= 0 and w > 0:
-                yield (code.query(s.order_id), x, code.y, w, min(s.label_height, 12))
+                yield (code.query(s.order_id), x, code.y, w, min(s.label_height, XLA_BARCODE_HEIGHT))
 
 
 def index_for(sheet, s):

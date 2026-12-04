@@ -284,7 +284,7 @@ class Sidebar(QScrollArea):
         self.row(layout, self.number("gera_size", .1, 1000, width=52), "cm", None,
                  self.check("cmyk_marks", "CMYK Marks"))
         self.row(layout, self.marks["Fotoba + CutContour"], None, self.check("print_positions", "Write position"))
-        self.row(layout, self.button("Barcode…", self.barcode_dialog), None,
+        self.row(layout, self.button("Barcode XLA…", self.barcode_dialog), None,
                  self.button("Index Print", self.index_dialog))
         self.order_enabled = QCheckBox("Order ID")
         self.order_enabled.toggled.connect(self.notify)
@@ -352,6 +352,17 @@ class Sidebar(QScrollArea):
         original["run_copies"].setEnabled(original["multiple"].isChecked())
         original["close_order"].setEnabled(original["multiple"].isChecked())
         fotoba = self.marks["Fotoba"].isChecked()
+        xla = fotoba and (self.dialog_values["barcode"] or original["legacy_barcode"].isChecked())
+        gap = original["gap_x"]
+        gap.setEnabled(not xla)
+        if xla:
+            gap.blockSignals(True)
+            gap.setValue(.4)
+            gap.blockSignals(False)
+        columns = original["max_columns"]
+        columns.blockSignals(True)
+        columns.setMaximum(5 if xla else 100)
+        columns.blockSignals(False)
         for name in ("duplex", "legacy_barcode"):
             original[name].setEnabled(fotoba)
         crop = self.marks["Crocini"].isChecked()
@@ -363,6 +374,7 @@ class Sidebar(QScrollArea):
     def apply(self, settings):
         self.default = settings
         self.applying = True
+        self.inputs["max_columns"].setMaximum(100)
         for key, widget in self.inputs.items():
             value = getattr(settings, key)
             if isinstance(widget, dict):
@@ -462,8 +474,8 @@ class Sidebar(QScrollArea):
 
     def barcode_dialog(self):
         self.edit_options("Barcode Fotoba", (
-            ("barcode", "Inserisci barcode"), ("barcode_cache", "Cartella cache PNG"),
-            ("barcode_url", "URL servizio barcode")))
+            ("barcode", "Genera barcode XLA"), ("barcode_cache", "Cache PNG (opzionale)"),
+            ("barcode_url", "URL alternativo (opzionale)")))
 
     def output_dialog(self):
         self.edit_options("Preferenze output", (
