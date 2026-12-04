@@ -1,0 +1,1 @@
+"""CutManager desktop application."""

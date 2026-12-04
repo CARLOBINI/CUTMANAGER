@@ -1,0 +1,322 @@
+from __future__ import annotations
+
+from contextlib import ExitStack, closing
+from io import BytesIO
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+from threading import RLock
+from urllib.parse import urlsplit
+from urllib.request import urlopen
+import zlib
+
+from PIL import Image, ImageColor, ImageOps
+from pikepdf import Array, Dictionary, Matrix, Name, Pdf
+import pypdfium2 as pdfium
+
+from .layout import Asset, content_rect, marks_for
+
+
+PT = 72 / 25.4
+RASTER = {".jpg", ".jpeg", ".tif", ".tiff", ".png", ".bmp", ".webp"}
+SUPPORTED = RASTER | {".pdf"}
+PDFIUM_LOCK = RLock()
+
+
+def inspect(path):
+    path = Path(path).resolve()
+    if path.suffix.lower() == ".pdf":
+        with Pdf.open(path) as pdf:
+            result = []
+            for index, page in enumerate(pdf.pages):
+                _, _, w, h = form_bounds(page.as_form_xobject())
+                result.append(Asset(str(path), index, w / PT, h / PT))
+            return result
+    if path.suffix.lower() not in RASTER:
+        raise ValueError(f"Formato non supportato: {path.name}")
+    result = []
+    with Image.open(path) as image:
+        for i in range(image.n_frames):
+            image.seek(i)
+            w, h = image.size
+            orientation = image.getexif().get(274)
+            dx, dy = image.info.get("dpi", (300, 300))
+            dx, dy = (dx if dx > 0 else 300), (dy if dy > 0 else 300)
+            if orientation in (5, 6, 7, 8):
+                w, h, dx, dy = h, w, dy, dx
+            result.append(Asset(str(path), i, w * 25.4 / dx, h * 25.4 / dy))
+    return result
+
+
+def thumbnail(path, index, max_pixels=420):
+    if Path(path).suffix.lower() == ".pdf":
+        with PDFIUM_LOCK, pdfium.PdfDocument(path) as pdf:
+            with closing(pdf[index]) as page:
+                with closing(page.render(scale=max_pixels / max(page.get_size()))) as bitmap:
+                    return bitmap.to_pil().convert("RGBA")
+    with Image.open(path) as image:
+        image.seek(index)
+        image.thumbnail((max_pixels, max_pixels), Image.Resampling.LANCZOS)
+        return ImageOps.exif_transpose(image).convert("RGBA")
+
+
+def form_bounds(form):
+    x1, y1, x2, y2 = (float(n) for n in form.BBox)
+    matrix = Matrix(*form.get("/Matrix", [1, 0, 0, 1, 0, 0]))
+    points = [matrix.transform((x, y)) for x in (x1, x2) for y in (y1, y2)]
+    xs, ys = zip(*points)
+    return min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys)
+
+
+def num(value):
+    return f"{value:.6f}".rstrip("0").rstrip(".") or "0"
+
+
+def operator(values, name):
+    return " ".join(num(value) for value in values) + " " + name
+
+
+def image_object(pdf, image):
+    if image.mode in ("1", "RGB", "CMYK", "L"):
+        base = image
+        alpha = None
+    elif image.mode in ("P", "PA", "LA", "RGBA"):
+        rgba = image.convert("RGBA")
+        alpha = rgba.getchannel("A")
+        base = rgba.convert("L" if image.mode == "LA" else "RGB")
+    else:
+        raise ValueError(f"Il formato raster {image.mode} non è disponibile per l’esportazione PDF.")
+    color_space, components = {
+        "1": (Name.DeviceGray, 1), "L": (Name.DeviceGray, 1),
+        "RGB": (Name.DeviceRGB, 3), "CMYK": (Name.DeviceCMYK, 4)
+    }[base.mode]
+    profile = image.info.get("icc_profile")
+    if profile:
+        icc = pdf.make_stream(profile, N=components, Alternate=color_space)
+        color_space = Array([Name.ICCBased, icc])
+    result = pdf.make_stream(zlib.compress(base.tobytes()), Type=Name.XObject,
+                             Subtype=Name.Image, Width=base.width, Height=base.height,
+                             ColorSpace=color_space, BitsPerComponent=1 if base.mode == "1" else 8,
+                             Filter=Name.FlateDecode)
+    if alpha:
+        result.SMask = pdf.make_stream(zlib.compress(alpha.tobytes()), Type=Name.XObject,
+                                       Subtype=Name.Image, Width=alpha.width, Height=alpha.height,
+                                       ColorSpace=Name.DeviceGray, BitsPerComponent=8, Filter=Name.FlateDecode)
+    return result
+
+
+def barcode_image(barcode, settings):
+    query = barcode.query(settings.order_id)
+    filename = query.replace("&", "_") + ".png"
+    cache = Path(settings.barcode_cache) / filename if settings.barcode_cache else None
+    if cache and cache.is_file():
+        with Image.open(cache) as image:
+            return image.convert("RGB")
+    if not settings.barcode_url:
+        raise ValueError(f"Barcode Fotoba assente dalla cache ({query}). Configura il servizio o disattiva il barcode.")
+    parts = urlsplit(settings.barcode_url)
+    if parts.scheme not in ("https", "http") or not parts.netloc:
+        raise ValueError("Indirizzo del servizio barcode non valido.")
+    joiner = "&" if parts.query else "?"
+    with urlopen(settings.barcode_url + joiner + query, timeout=8) as response:
+        encoded = response.read(2_000_001)
+    if len(encoded) > 2_000_000:
+        raise ValueError("Risposta barcode troppo grande.")
+    with Image.open(BytesIO(encoded)) as image:
+        normalized = image.convert("RGB")
+    if cache:
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        normalized.save(cache, format="PNG")
+    return normalized
+
+
+class Sources:
+    def __init__(self, output, stack):
+        self.output = output
+        self.stack = stack
+        self.documents = {}
+        self.objects = {}
+        self.intents = {}
+
+    def get(self, asset):
+        key = (asset.path, asset.page)
+        if key in self.objects:
+            return self.objects[key]
+        if Path(asset.path).suffix.lower() == ".pdf":
+            if asset.path not in self.documents:
+                doc = self.stack.enter_context(Pdf.open(asset.path))
+                self.documents[asset.path] = doc
+                for intent in doc.Root.get("/OutputIntents", []):
+                    profile = intent.get("/DestOutputProfile")
+                    if profile is not None:
+                        self.intents.setdefault(profile.read_bytes(), doc.make_indirect(intent) if not intent.is_indirect else intent)
+            form = self.documents[asset.path].pages[asset.page].as_form_xobject()
+            x, y, w, h = form_bounds(form)
+            if w <= 0 or h <= 0:
+                raise ValueError(f"Riquadro PDF non valido: {asset.title}")
+            result = (self.output.copy_foreign(form), x, y, w, h)
+        else:
+            with Image.open(asset.path) as source:
+                source.seek(asset.page)
+                result = (image_object(self.output, ImageOps.exif_transpose(source)), 0, 0, 1, 1)
+        self.objects[key] = result
+        return result
+
+    def apply_output_intent(self):
+        if len(self.intents) == 1:
+            intent = next(iter(self.intents.values()))
+            self.output.Root.OutputIntents = Array([self.output.copy_foreign(intent)])
+        elif len(self.intents) > 1:
+            raise ValueError("I PDF di origine hanno output intent diversi. Esportali in lavori separati.")
+
+
+def page_stream(pdf, sheet, s, sources, barcodes_cache):
+    unit = max(1., sheet.width * PT / 14400, sheet.height * PT / 14400)
+    factor = PT / unit
+    W, H = sheet.width * factor, sheet.height * factor
+    page = pdf.add_blank_page(page_size=(W, H))
+    if unit > 1:
+        page.obj.UserUnit = unit
+    if s.reverse:
+        page.obj.Rotate = 180
+    resources = Dictionary(XObject=Dictionary())
+    page.obj.Resources = resources
+    ops = []
+
+    def box(x, y, w, h):
+        return operator((x * factor, H - (y + h) * factor, w * factor, h * factor), "re")
+
+    def color(value):
+        if s.cmyk_marks and value in ("black", "white"):
+            return "0.498 0 0 1 k" if value == "black" else "0 0 0 0 k"
+        return operator([c / 255 for c in ImageColor.getrgb(value)], "rg")
+
+    def register(obj):
+        name = f"/Im{len(resources.XObject)}"
+        resources.XObject[name] = obj
+        return name
+
+    names = {}
+    for frame in sheet.frames:
+        obj, ox, oy, ow, oh = sources.get(frame.asset)
+        key = (frame.asset.path, frame.asset.page)
+        if key not in names:
+            names[key] = register(obj)
+        x, y, w, h = content_rect(frame, s)
+        w, h = w * factor, h * factor
+        tx, ty = x * factor, H - y * factor - h
+        placement = {
+            0: (w / ow, 0, 0, h / oh, tx, ty),
+            90: (0, -h / ow, w / oh, 0, tx, ty + h),
+            180: (-w / ow, 0, 0, -h / oh, tx + w, ty + h),
+            270: (0, h / ow, -w / oh, 0, tx + w, ty)
+        }[frame.rotation]
+        a, b, c, d, e, f = placement
+        ops.extend(("q", box(frame.x, frame.y, frame.w, frame.h) + " W n",
+                    operator((a, b, c, d, e - a * ox - c * oy, f - b * ox - d * oy), "cm"),
+                    names[key] + " Do", "Q"))
+        if s.border:
+            ops.append(color(s.border_color))
+            b = min(s.border, frame.w / 2, frame.h / 2)
+            for coords in ((frame.x, frame.y, frame.w, b),
+                           (frame.x, frame.y + frame.h - b, frame.w, b),
+                           (frame.x, frame.y + b, b, frame.h - 2 * b),
+                           (frame.x + frame.w - b, frame.y + b, b, frame.h - 2 * b)):
+                ops.append(box(*coords) + " f")
+        if s.label:
+            resources.Font = Dictionary(F1=Dictionary(Type=Name.Font, Subtype=Name.Type1,
+                                                     BaseFont=Name.Helvetica, Encoding=Name.WinAnsiEncoding))
+            label = frame.asset.title.encode("cp1252", "replace").hex()
+            ops.extend(("q", box(frame.x, frame.y, frame.w, frame.h) + " W n",
+                        color("white"), box(frame.x + 2, frame.y + frame.h - 6, frame.w - 4, 5) + " f",
+                        color("black"), "BT /F1 " + num(9 / unit) + " Tf",
+                        operator(((frame.x + 3) * factor, H - (frame.y + frame.h - 2) * factor), "Td"),
+                        f"<{label}> Tj ET", "Q"))
+    marks, barcodes = marks_for(sheet, s)
+    for mark in marks:
+        if mark.color != "contour":
+            ops.extend((color(mark.color), box(mark.x, mark.y, mark.w, mark.h) + " f"))
+    if s.white_spot or any(m.color == "contour" for m in marks):
+        resources.ColorSpace = Dictionary()
+        resources.ExtGState = Dictionary(Overprint=Dictionary(Type=Name.ExtGState, OP=True, op=True, OPM=1))
+
+        def separation(label):
+            tint = Dictionary(FunctionType=2, Domain=Array([0, 1]), C0=Array([0, 0, 0, 0]),
+                              C1=Array([0, 1, 0, 0]), N=1)
+            return Array([Name.Separation, Name("/" + label), Name.DeviceCMYK, tint])
+
+        if s.white_spot:
+            resources.ColorSpace.SpotWhite = separation(s.white_spot)
+            ops.append("q /Overprint gs /SpotWhite cs 1 scn")
+            ops.extend(box(m.x, m.y, m.w, m.h) + " f" for m in marks if m.color == "white")
+            ops.append("Q")
+        if any(m.color == "contour" for m in marks):
+            resources.ColorSpace.CutContour = separation("CutContour")
+            ops.extend(("q /Overprint gs /CutContour CS 1 SCN", num(.1 / unit) + " w"))
+            ops.extend(box(m.x, m.y, m.w, m.h) + " S" for m in marks if m.color == "contour")
+            ops.append("Q")
+    if s.barcode:
+        for code in barcodes:
+            if code.x < 0 or code.x + 121 > sheet.width:
+                raise ValueError("Larghezza insufficiente per il barcode Fotoba da 121 mm.")
+            if code.cuts not in barcodes_cache:
+                barcodes_cache[code.cuts] = image_object(pdf, barcode_image(code, s))
+            name = register(barcodes_cache[code.cuts])
+            ops.extend(("q", operator((121 * factor, 0, 0, 12 * factor,
+                                       code.x * factor, H - (code.y + 12) * factor), "cm"),
+                        name + " Do", "Q"))
+    page.obj.Contents = pdf.make_stream(("\n".join(ops) + "\n").encode("ascii"))
+
+
+def temporary_next_to(path):
+    with NamedTemporaryFile(prefix=".cutmanager-", suffix=path.suffix, dir=path.parent, delete=False) as temp:
+        return Path(temp.name)
+
+
+def write_pdf(path, sheets, s):
+    if not sheets:
+        raise ValueError("Il montaggio è vuoto.")
+    with ExitStack() as stack:
+        pdf = stack.enter_context(Pdf.new())
+        pdf.docinfo["/Creator"] = "CutManager"
+        sources = Sources(pdf, stack)
+        barcodes = {}
+        for sheet in sheets:
+            page_stream(pdf, sheet, s, sources, barcodes)
+        sources.apply_output_intent()
+        pdf.save(path, min_version="1.7")
+
+
+def write_tiff(path, pdf_path, sheets, s):
+    frames = []
+    pixels = 0
+    with PDFIUM_LOCK, pdfium.PdfDocument(pdf_path) as document:
+        for index, sheet in enumerate(sheets):
+            expected = (round(sheet.width / 25.4 * s.dpi), round(sheet.height / 25.4 * s.dpi))
+            pixels += expected[0] * expected[1]
+            if pixels > 100_000_000:
+                raise ValueError("TIFF troppo grande a questa risoluzione. Riduci i DPI o dividi il lavoro.")
+            with closing(document[index]) as page:
+                with closing(page.render(scale=expected[0] / page.get_width())) as bitmap:
+                    frames.append(bitmap.to_pil().convert("RGB"))
+    frames[0].save(path, format="TIFF", compression="tiff_lzw", dpi=(s.dpi, s.dpi),
+                   save_all=True, append_images=frames[1:])
+
+
+def export(path, sheets, settings):
+    path = Path(path)
+    suffix = path.suffix.lower()
+    if suffix not in (".pdf", ".tif", ".tiff"):
+        raise ValueError("Scegli una destinazione PDF o TIFF.")
+    if suffix != ".pdf" and (settings.white_spot or settings.marks == "Fotoba + CutContour"):
+        raise ValueError("Usa PDF per conservare le tinte piatte e CutContour.")
+    pdf_path = temporary_next_to(path.with_suffix(".pdf"))
+    output = pdf_path
+    try:
+        write_pdf(pdf_path, sheets, settings)
+        if suffix != ".pdf":
+            output = temporary_next_to(path)
+            write_tiff(output, pdf_path, sheets, settings)
+        output.replace(path)
+    finally:
+        pdf_path.unlink(missing_ok=True)
+        output.unlink(missing_ok=True)
