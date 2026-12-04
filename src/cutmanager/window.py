@@ -6,21 +6,23 @@ from dataclasses import asdict, replace
 import json
 from pathlib import Path
 import sys
+from time import monotonic
 
 from PIL.ImageQt import ImageQt
 from PySide6.QtCore import QMarginsF, QRectF, QSettings, QSize, Qt, QTimer
 from PySide6.QtGui import QAction, QBrush, QColor, QFont, QIcon, QPainter, QPen, QPixmap, QTransform
 from PySide6.QtWidgets import (
-    QAbstractItemView, QApplication, QCheckBox, QColorDialog, QComboBox,
-    QDoubleSpinBox, QFileDialog, QFormLayout, QFrame, QGraphicsScene, QGraphicsView,
+    QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox,
+    QFileDialog, QFormLayout, QFrame, QGraphicsScene, QGraphicsView,
     QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit,
-    QPushButton, QScrollArea, QSpinBox, QSplitter, QTabWidget, QTableWidget,
+    QPushButton, QSpinBox, QSplitter, QTableWidget,
     QTableWidgetItem, QToolButton, QVBoxLayout, QWidget,
 )
 
-from .layout import Asset, Settings, content_rect, formats_from_text, impose, marks_for
+from .layout import Asset, Settings, image_tiles, impose, index_for, marks_for, notes_for
 from .formats import SOURCE_FILTERS, SUPPORTED
-from .output import export, inspect, thumbnail
+from .output import export_job, inspect, job_outputs, thumbnail
+from .sidebar import Sidebar
 
 ASSETS = Path(__file__).with_name("assets")
 STYLE = """
@@ -38,7 +40,8 @@ class Preview(QGraphicsView):
     def __init__(self):
         super().__init__()
         self.setScene(QGraphicsScene(self))
-        self.setBackgroundBrush(QColor("#858585"))
+        self.setBackgroundBrush(QColor("#bcbcbc"))
+        self.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignHCenter)
         self.setRenderHints(QPainter.RenderHint.Antialiasing |
                             QPainter.RenderHint.SmoothPixmapTransform)
         self.setDragMode(QGraphicsView.DragMode.ScrollHandDrag)
@@ -73,11 +76,18 @@ class Window(QMainWindow):
         self.prefs = QSettings("DevStudio", "CutManager")
         self.assets, self.sheets, self.jobs = [], [], []
         self.cache = OrderedDict()
-        self.controls = {}
         self.pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="CutManager")
         self.thumb_busy = False
         self.project_path = None
-        self.hot_folder = ""
+        self.hot_folder = self.prefs.value("hotInput", "")
+        self.hot_pending = {}
+        self.hot_since = 0.0
+        self.hot_force = False
+        self.hot_export = self.prefs.value("hotExport", False, type=bool)
+        self.hot_format = self.prefs.value("hotFormat", "PDF")
+        self.hot_subfolders = self.prefs.value("hotSubfolders", False, type=bool)
+        self.hot_delay = self.prefs.value("hotDelay", 0, type=int)
+        self.hot_count = self.prefs.value("hotCount", 0, type=int)
         self.hot_seen = {}
         self.hot_done = set()
         self.revision = 0
@@ -102,17 +112,27 @@ class Window(QMainWindow):
         layout.addWidget(self.toolbar())
         splitter = QSplitter()
         layout.addWidget(splitter, 1)
-        splitter.addWidget(self.options())
+        self.sidebar = Sidebar(self.prefs)
+        self.sidebar.changed.connect(self.changed)
+        self.sidebar.reset_requested.connect(self.reset)
+        self.sidebar.destination_requested.connect(self.choose_destination)
+        self.sidebar.hot_setup_requested.connect(self.configure_hot_folder)
+        self.sidebar.hot_toggled.connect(self.toggle_hot_folder)
+        self.sidebar.hot_run_requested.connect(self.run_hot_now)
+        self.output_dir = self.sidebar.output_dir
+        splitter.addWidget(self.sidebar)
         splitter.addWidget(self.center())
         splitter.addWidget(self.file_panel())
-        splitter.setSizes([295, 790, 390])
+        splitter.setSizes([238, 856, 390])
         splitter.setStretchFactor(1, 1)
         splitter.setCollapsible(1, False)
         self.make_menu()
         try:
-            self.apply_settings(Settings(**json.loads(self.prefs.value("settings", "{}"))))
-        except (TypeError, ValueError):
-            self.apply_settings(Settings())
+            self.sidebar.apply(Settings(**json.loads(self.prefs.value("settings", "{}"))))
+        except (TypeError, ValueError, KeyError):
+            self.sidebar.apply(Settings())
+        if self.sidebar.hot_start.isChecked() and self.hot_folder:
+            self.sidebar.hot_enabled.setChecked(True)
 
     def toolbar(self):
         frame = QFrame(objectName="toolbar")
@@ -121,7 +141,7 @@ class Window(QMainWindow):
         row.setSpacing(4)
         for icon, label, action in (
             ("open", "Apri file", self.choose_files), ("hotfolder", "Hot folder", self.configure_hot_folder),
-            ("destination", "Destinazione", self.choose_destination), ("tile", "Impagina", self.rebuild),
+            ("destination", "Destinazione", self.choose_destination),
             ("preview", "Anteprima", self.zoom_fit), ("export", "Esporta", self.choose_export),
             ("report", "Rapporto", self.show_report),
         ):
@@ -153,165 +173,18 @@ class Window(QMainWindow):
         edit.addAction("Duplica selezione", self.duplicate)
         edit.addAction("Ruota selezione", self.rotate)
         edit.addAction("Rimuovi selezione", self.remove)
+        edit.addAction("Preferenze output…", self.sidebar.output_dialog)
         edit.addAction("Ripristina impostazioni", self.reset)
 
-    def options(self):
-        self.tabs = QTabWidget()
-        self.tabs.setMinimumWidth(275)
-        area = self.option_page("Area")
-        for label, field in (("Larghezza", "width"), ("Altezza", "height"),
-                             ("Altezza minima", "minimum_height")):
-            self.number(area, label, field, 10, 10000)
-        self.check(area, "Altezza automatica", "automatic_height")
-        for label, field in (("Margine alto", "top"), ("Margine basso", "bottom"),
-                             ("Margine sinistro", "left"), ("Margine destro", "right"),
-                             ("Step X", "gap_x"), ("Step Y", "gap_y")):
-            self.number(area, label, field, 0, 1000)
-
-        order = self.option_page("Imponi")
-        self.combo(order, "Metodo", "mode", ["Originale", "Tolleranza", "Formato fisso", "Lista formati"])
-        self.number(order, "Tolleranza", "tolerance", 0, 100)
-        self.number(order, "Larghezza formato", "format_width", 1, 10000)
-        self.number(order, "Altezza formato", "format_height", 1, 10000)
-        self.number(order, "Immagini per riga", "max_columns", 1, 100, integer=True)
-        self.combo(order, "Scala contenuto", "fit", ["Adatta", "Riempi", "Originale"])
-        self.check(order, "Mantieni orientamento", "keep_orientation")
-        self.check(order, "Ordine di inserimento", "insertion_order")
-        self.check(order, "Inverti direzione", "reverse")
-        self.check(order, "Consenti formato più piccolo", "allow_overflow")
-        self.formats = QPlainTextEdit()
-        self.formats.setMaximumHeight(78)
-        self.formats.setPlaceholderText("210 × 297\n300 × 400")
-        self.formats.textChanged.connect(self.changed)
-        order.addRow("Formati (mm)", self.formats)
-
-        marks = self.option_page("Marche")
-        self.combo(marks, "Tipo", "marks", ["Fotoba", "Fotoba + CutContour", "Crocini", "Nessuna"])
-        self.number(marks, "White Gap", "white_gap", 0, 100)
-        self.check(marks, "Ometti ultima marca", "omit_last")
-        self.check(marks, "Marche in CMYK", "cmyk_marks")
-        self.line(marks, "Spot White", "white_spot")
-        self.number(marks, "Abbondanza per lato", "bleed", 0, 20)
-        self.number(marks, "Spessore bordo", "border", 0, 20)
-        self.border_color = QPushButton()
-        self.border_color.clicked.connect(self.pick_color)
-        marks.addRow("Colore bordo", self.border_color)
-        self.check(marks, "Nome immagine", "label")
-        self.check(marks, "Inserisci barcode Fotoba", "barcode")
-        self.number(marks, "ID ordine", "order_id", 0, 65535, integer=True)
-        self.line(marks, "Cache PNG", "barcode_cache")
-        self.line(marks, "URL servizio", "barcode_url")
-
-        out = self.option_page("Output")
-        self.number(out, "Risoluzione TIFF (dpi)", "dpi", 36, 720, integer=True)
-        self.output_dir = QLineEdit(self.prefs.value("output", ""))
-        self.output_dir.setPlaceholderText("Cartella di destinazione")
-        out.addRow(self.output_dir)
-        button = QPushButton("Scegli cartella…")
-        button.clicked.connect(self.choose_destination)
-        out.addRow(button)
-        self.hot_export = QCheckBox("Esporta dalla hot folder")
-        self.hot_export.setChecked(self.prefs.value("hotExport", False, type=bool))
-        self.hot_export.toggled.connect(lambda value: self.prefs.setValue("hotExport", value))
-        out.addRow(self.hot_export)
-        self.hot_format = QComboBox()
-        self.hot_format.addItems(["PDF", "TIFF"])
-        self.hot_format.setCurrentText(self.prefs.value("hotFormat", "PDF"))
-        self.hot_format.currentTextChanged.connect(lambda value: self.prefs.setValue("hotFormat", value))
-        out.addRow("Formato automatico", self.hot_format)
-        return self.tabs
-
-    def option_page(self, title):
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        page = QWidget()
-        form = QFormLayout(page)
-        form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
-        form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
-        scroll.setWidget(page)
-        self.tabs.addTab(scroll, title)
-        return form
-
-    def number(self, form, label, field, low, high, integer=False):
-        w = QSpinBox() if integer else QDoubleSpinBox()
-        if not integer:
-            w.setDecimals(2)
-            w.setSuffix(" mm")
-        w.setRange(low, high)
-        w.valueChanged.connect(self.changed)
-        self.controls[field] = w
-        form.addRow(label, w)
-
-    def combo(self, form, label, field, values):
-        w = QComboBox()
-        w.addItems(values)
-        w.currentTextChanged.connect(self.changed)
-        self.controls[field] = w
-        form.addRow(label, w)
-
-    def check(self, form, label, field):
-        w = QCheckBox(label)
-        w.toggled.connect(self.changed)
-        self.controls[field] = w
-        form.addRow(w)
-
-    def line(self, form, label, field):
-        w = QLineEdit()
-        w.editingFinished.connect(self.changed)
-        self.controls[field] = w
-        form.addRow(label, w)
-
-    def apply_settings(self, s):
-        for key, w in self.controls.items():
-            w.blockSignals(True)
-            value = getattr(s, key)
-            if isinstance(w, QCheckBox):
-                w.setChecked(value)
-            elif isinstance(w, QComboBox):
-                w.setCurrentText(value)
-            elif isinstance(w, QLineEdit):
-                w.setText(value)
-            else:
-                w.setValue(value)
-            w.blockSignals(False)
-        self.formats.blockSignals(True)
-        self.formats.setPlainText("\n".join(f"{w:g} × {h:g}" for w, h in s.formats))
-        self.formats.blockSignals(False)
-        self.set_color(s.border_color)
-
-    def set_color(self, color):
-        self.border_color.setText(color)
-        self.border_color.setStyleSheet(f"border: 2px solid {QColor(color).name()}; padding: 3px;")
-
-    def pick_color(self):
-        color = QColorDialog.getColor(QColor(self.border_color.text()), self)
-        if color.isValid():
-            self.set_color(color.name())
-            self.changed()
-
     def settings(self):
-        values = {}
-        for key, w in self.controls.items():
-            if isinstance(w, QCheckBox):
-                values[key] = w.isChecked()
-            elif isinstance(w, QComboBox):
-                values[key] = w.currentText()
-            elif isinstance(w, QLineEdit):
-                values[key] = w.text().strip()
-            else:
-                values[key] = w.value()
-        try:
-            values["formats"] = formats_from_text(self.formats.toPlainText())
-        except ValueError:
-            if values["mode"] == "Lista formati":
-                raise
-        return Settings(**values, border_color=self.border_color.text())
+        return self.sidebar.settings()
 
     def reset(self):
-        self.apply_settings(Settings())
-        self.changed()
-
-
+        answer = QMessageBox.question(self, "Reset All", "Ripristinare le impostazioni del montaggio?")
+        if answer == QMessageBox.StandardButton.Yes:
+            self.sidebar.apply(Settings(fit="Originale", insertion_order=False, cmyk_marks=False))
+            self.sidebar.hot_enabled.setChecked(False)
+            self.changed()
 
     def center(self):
         widget = QWidget()
@@ -379,7 +252,8 @@ class Window(QMainWindow):
             new, errors = result
             self.assets.extend(new)
             for asset in new:
-                self.cache.pop((asset.path, asset.page), None)
+                self.cache.pop((asset.path, asset.page, False), None)
+                self.cache.pop((asset.path, asset.page, True), None)
             self.fill_table()
             self.changed()
             if errors:
@@ -491,10 +365,14 @@ class Window(QMainWindow):
         if version != self.revision:
             return
         self.sheets, self.shown_settings = sheets, settings
+        self.sidebar.shown_height(sheets[0].height if sheets else 0)
         self.page_number.blockSignals(True)
         self.page_number.setMaximum(max(1, len(sheets)))
         self.page_number.blockSignals(False)
-        self.zoom_fit()
+        if not self.monitor.isActive() or self.sidebar.hot_preview.isChecked():
+            self.zoom_fit()
+        else:
+            self.paint_sheet()
         self.statusBar().showMessage(f"{len(sheets)} pagine impaginate." if sheets else "Apri file per iniziare.")
 
     def paint_sheet(self):
@@ -513,20 +391,26 @@ class Window(QMainWindow):
         scene.setSceneRect(rect.marginsAdded(QMarginsF(9, 9, 9, 9)))
         selected = {self.assets[i] for i in self.selection() if i < len(self.assets)}
         for frame in sheet.frames:
-            key = (frame.asset.path, frame.asset.page)
+            key = (frame.asset.path, frame.asset.page, s.normalize_pdf)
             clip = scene.addRect(frame.x, frame.y, frame.w, frame.h, none, QBrush(QColor("#ededed")))
             clip.setFlag(clip.GraphicsItemFlag.ItemClipsChildrenToShape)
             pix = self.cache.get(key)
             if pix is not None and not pix.isNull():
                 display = pix.transformed(QTransform().rotate(frame.rotation))
-                x, y, w, h = content_rect(frame, s)
-                item = scene.addPixmap(display)
-                item.setParentItem(clip)
-                item.setTransformationMode(Qt.TransformationMode.SmoothTransformation)
-                item.setPos(x, y)
-                item.setTransform(QTransform.fromScale(w / display.width(), h / display.height()))
+                for rect, area, flip_x, flip_y in image_tiles(frame, s):
+                    x, y, w, h = rect
+                    container = scene.addRect(*area, none, QBrush())
+                    container.setParentItem(clip)
+                    container.setFlag(container.GraphicsItemFlag.ItemClipsChildrenToShape)
+                    item = scene.addPixmap(display)
+                    item.setParentItem(container)
+                    item.setTransformationMode(Qt.TransformationMode.SmoothTransformation)
+                    item.setPos(x + (w if flip_x else 0), y + (h if flip_y else 0))
+                    sx = (-w if flip_x else w) / display.width()
+                    sy = (-h if flip_y else h) / display.height()
+                    item.setTransform(QTransform.fromScale(sx, sy))
             if frame.asset in selected or s.border:
-                pen = QPen(QColor("#367bd8" if frame.asset in selected else s.border_color))
+                pen = QPen(QColor("#00d920" if frame.asset in selected else s.border_color))
                 pen.setWidthF(0 if frame.asset in selected else 2 * s.border)
                 scene.addRect(frame.x, frame.y, frame.w, frame.h, pen)
         marks, barcodes = marks_for(sheet, s)
@@ -535,18 +419,33 @@ class Window(QMainWindow):
                 scene.addRect(mark.x, mark.y, mark.w, mark.h, QPen(QColor("#d00085"), 0))
             else:
                 scene.addRect(mark.x, mark.y, mark.w, mark.h, none, QBrush(QColor(mark.color)))
-        if s.barcode:
+        if s.barcode or s.legacy_barcode:
             for code in barcodes:
                 if 0 <= code.x <= sheet.width - 121:
                     pen = QPen(QColor("#56768b"), 0, Qt.PenStyle.DashLine)
                     scene.addRect(code.x, code.y, 121, 12, pen, QBrush())
+        for caption, x, y, w, h in notes_for(sheet, s, barcodes):
+            if w > 0 and h > 0:
+                clip = scene.addRect(x, y, w, h, none, QBrush(Qt.GlobalColor.white))
+                clip.setFlag(clip.GraphicsItemFlag.ItemClipsChildrenToShape)
+                text = scene.addSimpleText(caption)
+                text.setParentItem(clip)
+                text.setScale(h * .88 / text.boundingRect().height())
+                text.setPos(x + .4, y)
+        for asset, x, y, size in index_for(sheet, s):
+            pix = self.cache.get((asset.path, asset.page, s.normalize_pdf))
+            if pix is not None and not pix.isNull():
+                item = scene.addPixmap(pix)
+                scale = size / max(pix.width(), pix.height())
+                item.setScale(scale)
+                item.setPos(x + (size - scale * pix.width()) / 2, y + (size - scale * pix.height()) / 2)
         self.sheet_info.setText(f"{sheet.width:g} × {sheet.height:g} mm  ·  {len(sheet.rows)} righe  ·  {len(sheet.frames)} copie")
 
     def load_previews(self):
         if not self.sheets or self.thumb_busy:
             return
         sheet = self.sheets[self.page_number.value() - 1]
-        current = sorted({(f.asset.path, f.asset.page) for f in sheet.frames})[:160]
+        current = sorted({(f.asset.path, f.asset.page, self.shown_settings.normalize_pdf) for f in sheet.frames})[:160]
         keys = [key for key in current if key not in self.cache]
         if not keys:
             return
@@ -559,7 +458,7 @@ class Window(QMainWindow):
             result = []
             for key in keys[:24]:
                 try:
-                    result.append((key, thumbnail(*key)))
+                    result.append((key, thumbnail(*key[:2], normalize_pdf=key[2])))
                 except Exception:
                     result.append((key, None))
             return result
@@ -605,8 +504,8 @@ class Window(QMainWindow):
         if Path(path).suffix.lower() not in (".pdf", ".tif", ".tiff"):
             path += ".tiff" if selected.startswith("TIFF") else ".pdf"
         assets = tuple(self.assets)
-        self.run_job("Esportazione in corso…", lambda: export(path, impose(assets, settings), settings),
-                     lambda _: self.statusBar().showMessage(f"Salvato {path}", 12000))
+        self.run_job("Esportazione in corso…", lambda: export_job(path, assets, settings),
+                     lambda paths: self.statusBar().showMessage("Salvato " + ", ".join(p.name for p in paths), 12000))
 
     def save_project(self):
         path, _ = QFileDialog.getSaveFileName(self, "Salva lavoro", self.project_path or "", "Lavoro CutManager (*.cutmanager)")
@@ -640,7 +539,7 @@ class Window(QMainWindow):
                 raise ValueError("File sorgenti mancanti:\n" + "\n".join(missing))
             self.assets = assets
             self.output_dir.setText(doc.get("destination", ""))
-            self.apply_settings(s)
+            self.sidebar.apply(s)
             self.project_path = path
             self.fill_table()
             self.changed()
@@ -662,49 +561,158 @@ class Window(QMainWindow):
         message.exec()
 
     def configure_hot_folder(self):
-        if self.monitor.isActive():
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Hot Folder Settings")
+        form = QFormLayout(dialog)
+        input_path = QLineEdit(self.hot_folder)
+        output_path = QLineEdit(self.output_dir.text())
+
+        def path_row(label, field):
+            row = QHBoxLayout()
+            button = QPushButton("…")
+
+            def choose():
+                path = QFileDialog.getExistingDirectory(dialog, label, field.text())
+                if path:
+                    field.setText(path)
+
+            button.clicked.connect(choose)
+            row.addWidget(field)
+            row.addWidget(button)
+            form.addRow(label, row)
+
+        path_row("In Folder", input_path)
+        path_row("Out Folder", output_path)
+        automatic = QCheckBox("Esporta il lavoro dopo l’importazione")
+        automatic.setChecked(self.hot_export)
+        form.addRow(automatic)
+        output_format = QComboBox()
+        output_format.addItems(["PDF", "TIFF"])
+        output_format.setCurrentText(self.hot_format)
+        form.addRow("Formato automatico", output_format)
+        delay = QSpinBox()
+        delay.setRange(0, 3600)
+        delay.setSpecialValueText("Disattivato")
+        delay.setValue(self.hot_delay)
+        form.addRow("Dopo inattività (s)", delay)
+        files = QSpinBox()
+        files.setRange(0, 1000)
+        files.setSpecialValueText("Disattivato")
+        files.setValue(self.hot_count)
+        form.addRow("Dopo aver ricevuto file", files)
+        subs = QCheckBox("Check Sub Folder")
+        subs.setChecked(self.hot_subfolders)
+        form.addRow(subs)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        buttons.rejected.connect(dialog.reject)
+        form.addRow(buttons)
+
+        def save():
+            source = Path(input_path.text().strip())
+            target = Path(output_path.text().strip())
+            if not input_path.text().strip() or not source.is_dir():
+                QMessageBox.warning(dialog, "Hot Folder", "Seleziona una cartella di ingresso esistente.")
+                return
+            if automatic.isChecked() and (not output_path.text().strip() or not target.is_dir()
+               or target.resolve() == source.resolve()
+               or (subs.isChecked() and target.resolve().is_relative_to(source.resolve()))):
+                QMessageBox.warning(dialog, "Hot Folder", "Seleziona una destinazione distinta dalle cartelle monitorate.")
+                return
+            restart = self.monitor.isActive() and self.hot_folder != str(source.resolve())
+            if restart:
+                self.monitor.stop()
+            self.hot_folder = str(source.resolve())
+            self.output_dir.setText(output_path.text())
+            self.hot_export = automatic.isChecked()
+            self.hot_format = output_format.currentText()
+            self.hot_delay, self.hot_count = delay.value(), files.value()
+            self.hot_subfolders = subs.isChecked()
+            for key, value in (("hotInput", self.hot_folder), ("output", self.output_dir.text()),
+                               ("hotExport", self.hot_export), ("hotFormat", self.hot_format),
+                               ("hotDelay", self.hot_delay), ("hotCount", self.hot_count),
+                               ("hotSubfolders", self.hot_subfolders)):
+                self.prefs.setValue(key, value)
+            if restart:
+                self.start_hot_folder()
+            dialog.accept()
+
+        buttons.accepted.connect(save)
+        return dialog.exec() == QDialog.DialogCode.Accepted
+
+    def toggle_hot_folder(self, enabled):
+        if not enabled:
+            self.hot_force = False
             self.monitor.stop()
             self.statusBar().showMessage("Hot folder disattivata.", 5500)
-            return
-        directory = QFileDialog.getExistingDirectory(self, "Scegli cartella da monitorare", self.hot_folder)
-        if directory:
-            if self.hot_export.isChecked():
-                try:
-                    self.hot_destination(Path(directory))
-                except ValueError as exc:
-                    QMessageBox.warning(self, "Hot folder", str(exc))
-                    return
-            self.hot_folder = directory
-            self.hot_done.clear()
-            self.hot_seen.clear()
-            self.monitor.start()
-            self.statusBar().showMessage(f"Hot folder attiva: {directory}", 5500)
+        elif self.hot_folder or self.configure_hot_folder():
+            try:
+                self.start_hot_folder()
+                return
+            except ValueError as exc:
+                self.statusBar().showMessage(str(exc), 10000)
+        if enabled:
+            self.sidebar.hot_enabled.blockSignals(True)
+            self.sidebar.hot_enabled.setChecked(False)
+            self.sidebar.hot_enabled.blockSignals(False)
+
+    def start_hot_folder(self):
+        source = Path(self.hot_folder)
+        if not source.is_dir():
+            raise ValueError("La hot folder non è disponibile. Controlla Settings.")
+        if self.hot_export:
+            self.hot_destination(source)
+        self.hot_done.clear()
+        self.hot_seen.clear()
+        self.hot_pending.clear()
+        self.monitor.start()
+        self.statusBar().showMessage(f"Hot folder attiva: {source}", 5500)
+
+    def run_hot_now(self):
+        if not self.monitor.isActive():
+            self.sidebar.hot_enabled.setChecked(True)
+        if self.monitor.isActive():
+            self.hot_force = True
+            self.scan_hot_folder()
 
     def scan_hot_folder(self):
-        pending = []
-        auto = self.hot_export.isChecked()
         try:
-            if auto:
-                destination = self.hot_destination(Path(self.hot_folder))
-                settings = self.settings()
-                suffix = ".tiff" if self.hot_format.currentText() == "TIFF" else ".pdf"
-            for path in sorted(Path(self.hot_folder).iterdir()):
+            source = Path(self.hot_folder)
+            paths = source.rglob("*") if self.hot_subfolders else source.iterdir()
+            for path in sorted(paths):
                 if not path.is_file() or path.suffix.lower() not in SUPPORTED:
                     continue
                 stat = path.stat()
                 token = (stat.st_size, stat.st_mtime_ns)
                 key = str(path)
                 if token == self.hot_seen.get(key) and (key, token) not in self.hot_done:
-                    pending.append(key)
-                    self.hot_done.add((key, token))
+                    if self.hot_pending.get(key) != token:
+                        self.hot_pending[key] = token
+                        self.hot_since = monotonic()
+                elif key in self.hot_pending:
+                    self.hot_pending.pop(key)
                 self.hot_seen[key] = token
+            self.flush_hot_folder(source)
         except (OSError, ValueError) as exc:
             self.statusBar().showMessage(f"Hot folder: {exc}")
+
+    def flush_hot_folder(self, source):
+        wait = self.hot_delay or self.hot_count
+        reached = self.hot_count and len(self.hot_pending) >= self.hot_count
+        idle = self.hot_delay and monotonic() - self.hot_since >= self.hot_delay
+        if not self.hot_pending or (wait and not (reached or idle or self.hot_force)):
             return
-        if pending and auto:
-            self.run_job("Elaborazione hot folder…", lambda: self.export_hot(pending, destination, suffix, settings),
+        if self.hot_export:
+            destination = self.hot_destination(source)
+            settings = self.settings()
+            suffix = ".tiff" if self.hot_format == "TIFF" else ".pdf"
+        pending = list(self.hot_pending)
+        self.hot_force = False
+        self.hot_done.update(self.hot_pending.items())
+        self.hot_pending.clear()
+        if self.hot_export:
+            self.run_job("Elaborazione hot folder…", lambda: self.export_hot(pending, destination, suffix, settings, bool(wait)),
                          lambda result: self.statusBar().showMessage(result, 15000))
-        elif pending:
+        else:
             self.import_files(pending)
 
     def hot_destination(self, source):
@@ -712,30 +720,40 @@ class Window(QMainWindow):
         if not path or not Path(path).is_dir():
             raise ValueError("Scegli una cartella di destinazione per l’esportazione automatica.")
         destination = Path(path).resolve()
-        if destination == source.resolve():
+        if destination == source.resolve() or (self.hot_subfolders and destination.is_relative_to(source.resolve())):
             raise ValueError("Le cartelle di ingresso e destinazione devono essere distinte.")
         return destination
 
     @staticmethod
-    def export_hot(paths, destination, suffix, settings):
+    def export_hot(paths, destination, suffix, settings, batch=False):
         saved, errors = 0, []
-        for path in paths:
-            original = Path(path).stem
+        groups = [paths] if batch else ([path] for path in paths)
+        for group in groups:
+            original = Path(group[0]).stem
             try:
-                sheets = impose(inspect(path), settings)
+                assets = [asset for path in group for asset in inspect(path)]
                 attempt = 1
+                reserved = None
                 while True:
                     name = original if attempt == 1 else f"{original}-{attempt}"
                     target = destination / (name + suffix)
-                    try:
-                        target.touch(exist_ok=False)
-                        break
-                    except FileExistsError:
+                    outputs = job_outputs(target, settings)
+                    if any(p.exists() for p, _ in outputs):
                         attempt += 1
+                        continue
+                    if len(outputs) == 1 and outputs[0][0] == target:
+                        try:
+                            target.touch(exist_ok=False)
+                        except FileExistsError:
+                            attempt += 1
+                            continue
+                        reserved = target
+                    break
                 try:
-                    export(target, sheets, settings)
+                    export_job(target, assets, settings)
                 except Exception:
-                    target.unlink(missing_ok=True)
+                    if reserved is not None:
+                        reserved.unlink(missing_ok=True)
                     raise
                 saved += 1
             except Exception as exc:

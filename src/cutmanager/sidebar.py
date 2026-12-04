@@ -1,0 +1,518 @@
+from __future__ import annotations
+
+from dataclasses import replace
+from pathlib import Path
+
+from PySide6.QtCore import QRect, Qt, Signal
+from PySide6.QtGui import QColor, QPainter, QPixmap
+from PySide6.QtWidgets import (
+    QButtonGroup, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox,
+    QFormLayout, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget,
+    QMessageBox, QPushButton, QRadioButton, QScrollArea, QSizePolicy, QSpinBox, QToolButton,
+    QVBoxLayout, QWidget,
+)
+
+from .layout import Settings, formats_from_text
+
+ASSETS = Path(__file__).with_name("assets")
+CM_FIELDS = {"width", "height", "minimum_height", "top", "bottom", "left", "right",
+             "gap_x", "gap_y", "format_width", "format_height", "tolerance", "mark_size", "gera_size"}
+INDEX_FIELDS = ("label", "label_height", "label_outside", "index_band", "index_side",
+                "index_width", "order_in_name", "filename_suffix")
+BARCODE_FIELDS = ("barcode", "barcode_cache", "barcode_url")
+OUTPUT_FIELDS = ("dpi", "border", "border_color")
+SIDE_STYLE = """
+QWidget#sideContents, QWidget#sideBody { background: #5a5a5a; }
+QWidget#sideBody { border-left:1px solid white; border-right:1px solid #939393; }
+QWidget#sideBody QLabel, QWidget#sideBody QCheckBox, QWidget#sideBody QRadioButton {
+    color: white; font-size: 11px;
+}
+QWidget#sideBody QSpinBox, QWidget#sideBody QDoubleSpinBox,
+QWidget#sideBody QLineEdit, QWidget#sideBody QComboBox {
+    color: #141414; background: white; min-height: 17px; padding: 0 2px;
+}
+QWidget#sideBody QPushButton { min-height: 17px; padding: 0 5px; }
+QWidget#sideBody QDoubleSpinBox:disabled { background:#eee; color:#666; }
+QWidget#sideBody QListWidget { background:white; color:#141414; }
+"""
+
+
+class PanelHeader(QToolButton):
+    def __init__(self, title):
+        super().__init__()
+        self.setText(title)
+        self.setAccessibleName(title)
+        self.setCheckable(True)
+        self.setFixedHeight(20)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.expanded = QPixmap(str(ASSETS / "label-active-up.png"))
+        self.collapsed = QPixmap(str(ASSETS / "label-inactive-up.png"))
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        pix = self.expanded if self.isChecked() else self.collapsed
+        painter.drawPixmap(self.rect(), pix)
+        painter.setPen(Qt.GlobalColor.white)
+        font = painter.font()
+        font.setBold(True)
+        font.setPixelSize(11)
+        painter.setFont(font)
+        painter.drawText(QRect(30, 0, self.width() - 31, self.height()),
+                         Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, self.text())
+        if self.hasFocus():
+            painter.drawRect(self.rect().adjusted(2, 1, -3, -2))
+
+
+class PanelBody(QWidget):
+    def __init__(self):
+        super().__init__()
+        self.edge = QPixmap(str(ASSETS / "label-active-down.png"))
+        self.back = QPixmap(str(ASSETS / "label-active-background.png"))
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.drawPixmap(self.rect(), self.back)
+        painter.drawPixmap(QRect(0, self.height() - 3, self.width(), 3), self.edge)
+
+
+class Sidebar(QScrollArea):
+    changed = Signal()
+    reset_requested = Signal()
+    destination_requested = Signal()
+    hot_setup_requested = Signal()
+    hot_toggled = Signal(bool)
+    hot_run_requested = Signal()
+
+    def __init__(self, prefs):
+        super().__init__()
+        self.prefs = prefs
+        self.setObjectName("imposeSidebar")
+        self.setWidgetResizable(True)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setMinimumWidth(237)
+        self.setFrameShape(self.Shape.NoFrame)
+        self.setStyleSheet(SIDE_STYLE)
+        contents = QWidget(objectName="sideContents")
+        self.panels = QVBoxLayout(contents)
+        self.panels.setContentsMargins(0, 0, 0, 0)
+        self.panels.setSpacing(0)
+        self.setWidget(contents)
+        self.headers, self.inputs = [], {}
+        self.default = Settings()
+        self.dialog_values = {key: getattr(self.default, key) for key in (*INDEX_FIELDS, *BARCODE_FIELDS, *OUTPUT_FIELDS)}
+        self.applying = False
+        self.area()
+        self.impose()
+        self.image_fit()
+        self.cut_mark()
+        self.multiple_copies()
+        self.hot_folder()
+        self.inputs["normalize_pdf"].toggled.connect(self.clear_crop_when_enabled)
+        self.inputs["legacy_barcode"].toggled.connect(self.clear_crop_when_enabled)
+        self.inputs["cmyk_marks"].toggled.connect(self.clear_crop_when_enabled)
+        self.inputs["multiple"].toggled.connect(self.special_margin)
+        self.panels.addStretch()
+        self.apply(Settings())
+
+    def panel(self, title):
+        header = PanelHeader(title)
+        panel = PanelBody()
+        panel.setObjectName("sideBody")
+        body = QVBoxLayout(panel)
+        body.setContentsMargins(10, 4, 8, 6)
+        body.setSpacing(3)
+        idx = len(self.headers)
+        self.headers.append(header)
+        self.panels.addWidget(header)
+        self.panels.addWidget(panel)
+        header.setChecked(str(self.prefs.value("StatoBarMO", "111111")).ljust(6, "1")[idx] == "1")
+        panel.setVisible(header.isChecked())
+        header.toggled.connect(panel.setVisible)
+        header.toggled.connect(self.save_panels)
+        return body
+
+    def save_panels(self):
+        self.prefs.setValue("StatoBarMO", "".join("1" if h.isChecked() else "0" for h in self.headers))
+
+    @staticmethod
+    def row(layout, *items):
+        row = QHBoxLayout()
+        row.setSpacing(4)
+        for item in items:
+            if isinstance(item, str):
+                row.addWidget(QLabel(item))
+            elif item is None:
+                row.addStretch()
+            elif isinstance(item, QWidget):
+                row.addWidget(item)
+            else:
+                row.addLayout(item)
+        layout.addLayout(row)
+        return row
+
+    def number(self, name, minimum, maximum, integer=False, width=52):
+        widget = QSpinBox() if integer else QDoubleSpinBox()
+        if not integer:
+            widget.setDecimals(2)
+        widget.setButtonSymbols(widget.ButtonSymbols.NoButtons)
+        widget.setRange(minimum, maximum)
+        widget.setFixedWidth(width)
+        widget.setKeyboardTracking(False)
+        widget.valueChanged.connect(self.notify)
+        self.inputs[name] = widget
+        return widget
+
+    def check(self, name, label):
+        widget = QCheckBox(label)
+        self.inputs[name] = widget
+        widget.toggled.connect(self.notify)
+        return widget
+
+    def button(self, text, callback, width=None):
+        button = QPushButton(text)
+        if width:
+            button.setFixedWidth(width)
+        button.clicked.connect(callback)
+        return button
+
+    def line(self, name):
+        widget = QLineEdit()
+        widget.setMinimumWidth(20)
+        widget.textChanged.connect(self.notify)
+        self.inputs[name] = widget
+        return widget
+
+    def radios(self, key, values):
+        group = QButtonGroup(self)
+        buttons = {}
+        for value, label in values:
+            button = QRadioButton(label)
+            group.addButton(button)
+            buttons[value] = button
+            button.toggled.connect(self.notify)
+        self.inputs[key] = buttons
+        return buttons
+
+    def area(self):
+        layout = self.panel("Image Filter")
+        self.row(layout, "Work Area", None, self.button("Reset All", self.reset_requested.emit, 76))
+        self.row(layout, self.number("width", 1, 1000), "×", self.number("height", 1, 1000),
+                 "cm", None, self.button("…", self.area_formats, 25))
+        layout.addWidget(self.check("automatic_height", "Auto height"))
+        layout.addWidget(QLabel("Margins (cm)"))
+        row = QHBoxLayout()
+        row.setSpacing(4)
+        for field, caption in (("top", "High"), ("bottom", "Low"), ("left", "Left"), ("right", "Right")):
+            column = QVBoxLayout()
+            column.setSpacing(1)
+            column.addWidget(QLabel(caption))
+            column.addWidget(self.number(field, 0, 100, width=42))
+            row.addLayout(column)
+        layout.addLayout(row)
+        self.row(layout, self.number("gap_x", 0, 100, width=42), "Step X",
+                 self.number("gap_y", 0, 100, width=42), "Step Y")
+        self.row(layout, self.number("minimum_height", 1, 1000, width=42), "Min H.",
+                 self.check("normalize_pdf", "Normalize PDF"))
+        layout.addWidget(QLabel("Out Folder"))
+        self.output_dir = QLineEdit(self.prefs.value("output", ""))
+        self.output_dir.setMinimumWidth(40)
+        self.row(layout, self.output_dir, self.button("…", self.destination_requested.emit, 25))
+
+    def impose(self):
+        layout = self.panel("Impose")
+        modes = self.radios("mode", [("Formato fisso", "Custom"), ("Originale", "As is"),
+                                     ("Tolleranza", "Tolerance"), ("Lista formati", "List Format")])
+        self.row(layout, modes["Formato fisso"], None, self.check("reverse", "Reverse Direction"))
+        self.row(layout, modes["Originale"], None, self.check("duplex", "Duplex"))
+        self.row(layout, self.number("max_columns", 1, 100, integer=True, width=36), "Images for Row", None)
+        self.row(layout, modes["Tolleranza"], self.number("tolerance", 0, 10, width=38), "cm", None,
+                 self.check("auto_tolerance", "Auto"))
+        self.row(layout, modes["Lista formati"], None, self.check("allow_overflow", "Overflow"))
+        self.formats = QListWidget()
+        self.formats.setFixedHeight(61)
+        column = QVBoxLayout()
+        column.setSpacing(3)
+        column.addWidget(self.button("…", self.add_format, 25))
+        column.addWidget(self.button("×", self.remove_format, 25))
+        column.addStretch()
+        self.row(layout, self.formats, column)
+        self.custom = QWidget()
+        custom = QHBoxLayout(self.custom)
+        custom.setContentsMargins(0, 0, 0, 0)
+        custom.addWidget(self.number("format_width", .1, 1000, width=42))
+        custom.addWidget(QLabel("×"))
+        custom.addWidget(self.number("format_height", .1, 1000, width=42))
+        custom.addWidget(QLabel("cm"))
+        custom.addStretch()
+        layout.addWidget(self.custom)
+        self.bleed = QCheckBox("add bleed (2mm)")
+        self.bleed.toggled.connect(self.notify)
+        self.bleed_value = 2.
+        self.bleed_fit = QComboBox()
+        for title in ("Mirror", "Pixel", "Fit"):
+            self.bleed_fit.addItem(title, title)
+        self.bleed_fit.currentIndexChanged.connect(self.notify)
+        self.row(layout, self.bleed, None)
+        layout.addWidget(self.bleed_fit)
+        self.row(layout, "Spot White", None, "White Gap", None)
+        self.row(layout, self.line("white_spot"), self.number("white_gap", 0, 10, width=44), "mm")
+
+    def image_fit(self):
+        layout = self.panel("Image FIT")
+        for button in self.radios("fit", [("Adatta", "Fit To Area"), ("Riempi", "Fit Whole Area"),
+                                          ("Originale", "Original Size")]).values():
+            layout.addWidget(button)
+        for name, label in (("keep_orientation", "Keep Orientation"), ("insertion_order", "insertion order"),
+                            ("column_first", "Row/Col")):
+            layout.addWidget(self.check(name, label))
+
+    def cut_mark(self):
+        layout = self.panel("Cut Mark")
+        self.mark_group = QButtonGroup(self)
+        self.mark_group.setExclusive(False)
+        self.marks = {}
+        for key, label in (("Crocini", "Cut Mark"), ("Fotoba", "Fotoba"), ("Gera", "Gera Mark"),
+                           ("Fotoba + CutContour", "Cut Contour")):
+            mark = QCheckBox(label)
+            self.mark_group.addButton(mark)
+            self.marks[key] = mark
+            mark.toggled.connect(lambda checked, choice=key: self.select_mark(choice, checked))
+        self.row(layout, self.marks["Crocini"], self.marks["Fotoba"], self.check("legacy_barcode", "FTP"))
+        self.row(layout, "Size (cm)", self.number("mark_size", .01, 10, width=44), None,
+                 self.check("mark_to_image", "To Image"))
+        self.row(layout, self.marks["Gera"], None, self.check("mark_margin", "Add To Margin"))
+        self.row(layout, self.number("gera_size", .1, 1000, width=52), "cm", None,
+                 self.check("cmyk_marks", "CMYK Marks"))
+        self.row(layout, self.marks["Fotoba + CutContour"], None, self.check("print_positions", "Write position"))
+        self.row(layout, self.button("Barcode…", self.barcode_dialog), None,
+                 self.button("Index Print", self.index_dialog))
+        self.order_enabled = QCheckBox("Order ID")
+        self.order_enabled.toggled.connect(self.notify)
+        self.row(layout, self.order_enabled, self.number("order_id", 0, 65535, integer=True, width=85), None)
+        layout.addWidget(self.check("omit_last", "Omit last mark"))
+
+    def multiple_copies(self):
+        layout = self.panel("Multiple copies special settings")
+        layout.addWidget(self.check("multiple", "Multiple copies Enabled"))
+        self.row(layout, self.number("run_copies", 1, 100000, integer=True), "Copies", None)
+        layout.addWidget(self.check("close_order", "Close Order"))
+
+    def hot_folder(self):
+        layout = self.panel("Hot Folder")
+        self.hot_enabled = QCheckBox("Enabled Hot Folder")
+        self.hot_enabled.toggled.connect(self.hot_toggled.emit)
+        layout.addWidget(self.hot_enabled)
+        self.row(layout, self.button("Settings…", self.hot_setup_requested.emit),
+                 self.button("Run now!", self.hot_run_requested.emit), None)
+        self.hot_start = QCheckBox("Autostart")
+        self.hot_start.setChecked(self.prefs.value("hotStart", False, type=bool))
+        self.hot_start.toggled.connect(lambda value: self.prefs.setValue("hotStart", value))
+        self.hot_preview = QCheckBox("Auto preview")
+        self.hot_preview.setChecked(self.prefs.value("hotPreview", True, type=bool))
+        self.hot_preview.toggled.connect(lambda value: self.prefs.setValue("hotPreview", value))
+        self.row(layout, self.hot_start, self.hot_preview)
+
+
+    def clear_crop_when_enabled(self, enabled):
+        if enabled and not self.applying:
+            self.marks["Crocini"].setChecked(False)
+
+    def special_margin(self, enabled):
+        if enabled and not self.applying:
+            self.inputs["top"].setValue(1.4)
+
+    def select_mark(self, key, checked):
+        if self.applying:
+            return
+        self.applying = True
+        if checked:
+            for choice, widget in self.marks.items():
+                if choice != key:
+                    widget.setChecked(False)
+        if key == "Gera":
+            self.headers[1].setChecked(not checked)
+        self.applying = False
+        self.notify()
+
+    def notify(self, *_):
+        if self.applying:
+            return
+        self.sync()
+        self.changed.emit()
+
+    def sync(self):
+        original = self.inputs
+        original["height"].setEnabled(not original["automatic_height"].isChecked())
+        original["minimum_height"].setEnabled(original["automatic_height"].isChecked())
+        self.custom.setVisible(original["mode"]["Formato fisso"].isChecked())
+        auto = original["auto_tolerance"].isChecked()
+        original["tolerance"].setEnabled(not auto and original["mode"]["Tolleranza"].isChecked())
+        self.bleed_fit.setVisible(self.bleed.isChecked())
+        original["order_id"].setEnabled(self.order_enabled.isChecked())
+        original["run_copies"].setEnabled(original["multiple"].isChecked())
+        original["close_order"].setEnabled(original["multiple"].isChecked())
+        fotoba = self.marks["Fotoba"].isChecked()
+        for name in ("duplex", "legacy_barcode"):
+            original[name].setEnabled(fotoba)
+        crop = self.marks["Crocini"].isChecked()
+        original["mark_to_image"].setEnabled(crop)
+        original["mark_margin"].setEnabled(crop)
+        original["gera_size"].setEnabled(self.marks["Gera"].isChecked())
+        self.headers[1].setEnabled(not self.marks["Gera"].isChecked())
+
+    def apply(self, settings):
+        self.default = settings
+        self.applying = True
+        for key, widget in self.inputs.items():
+            value = getattr(settings, key)
+            if isinstance(widget, dict):
+                widget[value].setChecked(True)
+            elif isinstance(widget, QCheckBox):
+                widget.setChecked(value)
+            elif isinstance(widget, QLineEdit):
+                widget.setText(value)
+            else:
+                widget.setValue(value / 10 if key in CM_FIELDS else value)
+        for choice, widget in self.marks.items():
+            widget.setChecked(choice == settings.marks)
+        self.order_enabled.setChecked(bool(settings.order_id))
+        self.bleed_value = settings.bleed or 2
+        self.bleed.setChecked(settings.bleed > 0)
+        self.bleed_fit.setCurrentIndex(max(0, self.bleed_fit.findData(settings.bleed_fit)))
+        self.formats.clear()
+        for w, h in settings.formats:
+            self.append_format(w, h)
+        self.dialog_values = {key: getattr(settings, key) for key in (*INDEX_FIELDS, *BARCODE_FIELDS, *OUTPUT_FIELDS)}
+        if settings.marks == "Gera":
+            self.headers[1].setChecked(False)
+        self.applying = False
+        self.sync()
+
+    def settings(self):
+        values = self.dialog_values.copy()
+        for key, w in self.inputs.items():
+            if isinstance(w, dict):
+                values[key] = next(value for value, button in w.items() if button.isChecked())
+            elif isinstance(w, QCheckBox):
+                values[key] = w.isChecked()
+            elif isinstance(w, QLineEdit):
+                values[key] = w.text().strip()
+            else:
+                values[key] = w.value() * 10 if key in CM_FIELDS else w.value()
+        values["formats"] = tuple(self.formats.item(i).data(Qt.ItemDataRole.UserRole)
+                                  for i in range(self.formats.count()))
+        values["marks"] = next((name for name, check in self.marks.items() if check.isChecked()), "Nessuna")
+        values["bleed"] = self.bleed_value if self.bleed.isChecked() else 0
+        values["bleed_fit"] = self.bleed_fit.currentData()
+        if not self.order_enabled.isChecked():
+            values["order_id"] = 0
+        if values["marks"] != "Fotoba":
+            values["legacy_barcode"] = False
+            values["duplex"] = False
+        return replace(self.default, **values)
+
+    def shown_height(self, height):
+        if height and self.inputs["automatic_height"].isChecked():
+            w = self.inputs["height"]
+            w.blockSignals(True)
+            w.setValue(height / 10)
+            w.blockSignals(False)
+
+    def append_format(self, w, h):
+        name = f"{w / 10:g} × {h / 10:g} cm".replace(".", ",")
+        self.formats.addItem(name)
+        self.formats.item(self.formats.count() - 1).setData(Qt.ItemDataRole.UserRole, (w, h))
+
+    def add_format(self):
+        value, ok = QInputDialog.getText(self, "List Format", "Larghezza × altezza (cm)", text="21 × 29,7")
+        if ok:
+            try:
+                (w, h), = formats_from_text(value)
+                if max(w, h) > 1000:
+                    raise ValueError
+            except ValueError:
+                QMessageBox.warning(self, "List Format", "Inserisci una coppia valida in cm, per esempio 21 × 29,7.")
+                return
+            self.append_format(w * 10, h * 10)
+            self.notify()
+
+    def remove_format(self):
+        if self.formats.currentRow() >= 0:
+            self.formats.takeItem(self.formats.currentRow())
+            self.notify()
+
+    def area_formats(self):
+        formats = {"A4 — 21 × 29,7 cm": (21, 29.7), "A3 — 29,7 × 42 cm": (29.7, 42),
+                   "A2 — 42 × 59,4 cm": (42, 59.4), "A1 — 59,4 × 84,1 cm": (59.4, 84.1),
+                   "A0 — 84,1 × 118,9 cm": (84.1, 118.9)}
+        name, ok = QInputDialog.getItem(self, "Work Area", "Formato", tuple(formats), editable=False)
+        if ok:
+            w, h = formats[name]
+            self.inputs["automatic_height"].setChecked(False)
+            self.inputs["width"].setValue(w)
+            self.inputs["height"].setValue(h)
+
+    def index_dialog(self):
+        self.edit_options("Index Print", (
+            ("label", "Put file name label"), ("label_height", "Font Height (cm)"),
+            ("label_outside", "Put the name outside the image"),
+            ("index_band", "Put over Fotoba Cutmark"), ("index_side", "Put in the leftover line"),
+            ("index_width", "Maximum width (cm)"), ("order_in_name", "Order ID on file name"),
+            ("filename_suffix", "Suffix")))
+
+    def barcode_dialog(self):
+        self.edit_options("Barcode Fotoba", (
+            ("barcode", "Inserisci barcode"), ("barcode_cache", "Cartella cache PNG"),
+            ("barcode_url", "URL servizio barcode")))
+
+    def output_dialog(self):
+        self.edit_options("Preferenze output", (
+            ("dpi", "Risoluzione TIFF (dpi)"), ("border", "Spessore bordo (mm)"),
+            ("border_color", "Colore bordo (es. #ffffff)")))
+
+    def edit_options(self, title, labels):
+        dialog = QDialog(self)
+        dialog.setWindowTitle(title)
+        form = QFormLayout(dialog)
+        widgets = {}
+        for key, label in labels:
+            value = self.dialog_values[key]
+            if isinstance(value, bool):
+                w = QCheckBox()
+                w.setChecked(value)
+            elif key == "dpi":
+                w = QSpinBox()
+                w.setRange(36, 720)
+                w.setValue(value)
+            elif key == "border":
+                w = QDoubleSpinBox()
+                w.setRange(0, 20)
+                w.setValue(value)
+            elif key in ("label_height", "index_width"):
+                w = QDoubleSpinBox()
+                w.setDecimals(2)
+                w.setRange(.1, 300 if key == "index_width" else 10)
+                w.setValue(value / 10)
+            else:
+                w = QLineEdit(str(value))
+            widgets[key] = w
+            form.addRow(label, w)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        form.addRow(buttons)
+        if dialog.exec():
+            if "border_color" in widgets and not QColor(widgets["border_color"].text().strip()).isValid():
+                QMessageBox.warning(self, title, "Inserisci un colore valido, per esempio #ffffff.")
+                return
+            for key, w in widgets.items():
+                if isinstance(w, QCheckBox):
+                    value = w.isChecked()
+                elif isinstance(w, QSpinBox) or key == "border":
+                    value = w.value()
+                elif isinstance(w, QDoubleSpinBox):
+                    value = 10 * w.value()
+                else:
+                    value = w.text().strip()
+                self.dialog_values[key] = value
+            self.notify()

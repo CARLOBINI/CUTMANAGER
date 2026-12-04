@@ -133,11 +133,11 @@ def normalized_vector(path, size, modified, changed):
     suffix = path.suffix.lower()
     with TemporaryDirectory(prefix="cutmanager-vector-") as directory:
         dest = Path(directory) / "drawing.pdf"
-        if suffix in POSTSCRIPT or suffix == ".ai":
+        if suffix in POSTSCRIPT or suffix in (".ai", ".pdf"):
             binary = ghostscript()
             if not binary:
                 raise ValueError("Per questo file serve Ghostscript. Avvialo dal PATH o imposta CUTMANAGER_GHOSTSCRIPT.")
-            options = ["-dEPSCrop"] if suffix != ".ps" else []
+            options = ["-dEPSCrop"] if suffix in (POSTSCRIPT - {".ps"}) | {".ai"} else []
             convert([binary, "-dSAFER", "-dBATCH", "-dNOPAUSE", "-sDEVICE=pdfwrite",
                      "-dCompatibilityLevel=1.7", "-dAutoRotatePages=/None", *options,
                      f"-sOutputFile={dest}", "-f", str(path)], dest, path.name)
@@ -153,10 +153,10 @@ def normalized_vector(path, size, modified, changed):
         return dest.read_bytes()
 
 
-def vector_source(path):
+def vector_source(path, normalize_pdf=False):
     path = Path(path)
     suffix = path.suffix.lower()
-    if suffix == ".pdf":
+    if suffix == ".pdf" and not normalize_pdf:
         return str(path)
     if suffix == ".ai":
         with path.open("rb") as file:

@@ -6,8 +6,8 @@ Prima versione Windows del montaggio per Fotoba. Il pacchetto di sviluppo si avv
 ## Prova il flusso
 
 1. Apri i file vettoriali o raster oppure trascinali nella finestra.
-2. Nella scheda **Area** imposta larghezza e margini del rotolo in millimetri.
-3. Nelle schede **Imponi** e **Marche** scegli formato, copie per riga e marche.
+2. In **Image Filter** imposta larghezza e margini del rotolo in centimetri.
+3. In **Impose**, **Image FIT** e **Cut Mark** scegli formato, immagini per riga e marche.
 4. Controlla l’anteprima. Le colonne della lista permettono di modificare dimensioni, copie e rotazione.
 5. Seleziona **Esporta** per generare il PDF vettoriale o il TIFF RGB alla risoluzione scelta.
 
@@ -17,6 +17,28 @@ compatibili oppure l’URL del servizio che restituisce il barcode per i paramet
 segnala errore. L’anteprima indica lo spazio riservato. L’opzione **Hot folder** può
 importare automaticamente i file oppure esportarli individualmente in una cartella
 distinta. Il lavoro `.cutmanager` conserva riferimenti ai file sorgenti e impostazioni.
+
+## Spalla sinistra di ImposeFotoba
+
+I sei pannelli riprendono l’ordine e le intestazioni di `BaseOP(0…5)`. Lo stato
+aperto/chiuso si conserva tra gli avvii. Le misure della spalla sono in cm, con
+White Gap in mm. L’altezza automatica mostra la misura calcolata.
+
+- **Image Filter**: area fissa o automatica, formati, quattro margini, passi,
+  altezza minima, destinazione e normalizzazione PDF opzionale via Ghostscript.
+- **Impose**: formato fisso, originale, tolleranza anche automatica, lista formati
+  e overflow, direzione, riferimenti duplex, abbondanza Mirror/Pixel/Fit, Spot
+  White e White Gap. Il calcolo automatico confronta la lunghezza dei montaggi.
+- **Image FIT**: contenimento, riempimento o dimensione reale, orientamento e ordine.
+- **Cut Mark**: crocini, Fotoba, Gera o CutContour, offset ai margini, posizioni,
+  opzioni barcode e Index Print. FTP seleziona il servizio HTTP usato dal sorgente
+  storico se non è stato impostato un URL personalizzato.
+- **Multiple copies special settings**: esporta la coppia PDF `_cpyN` e
+  `_End_of_Order`. Close Order aggiunge la chiusura al secondo file.
+- **Hot Folder**: configurazione delle cartelle, sottocartelle, avvio automatico,
+  anteprima, Run now ed eventuale esportazione a gruppi per quantità o inattività.
+
+Tiling, Mosaic, Manage Image e il collegamento al RIP restano fuori da questa fase.
 
 ## Formati in ingresso
 
@@ -49,10 +71,10 @@ tramite PySide6. La geometria usa millimetri, l’anteprima PDF usa PDFium e
 l’export usa i form PDF di QPDF, mantenendo i contenuti sorgente vettoriali.
 Il TIFF è RGB. Per le tinte piatte si usa il PDF.
 
-Restano da riprodurre le varianti duplex, i flussi Gera, Mosaic e ActiveX/RIP,
-l’archivio stampe esterno, il file laterale XLA170, i profili/output della vecchia
-pipeline TIFF e i flussi legacy di hot folder con ordini multipli. I test software
-non attestano la lettura delle marche su un tagliatore reale.
+Restano fuori ActiveX/RIP, l’archivio stampe esterno, il file laterale XLA170,
+la chiusura dopo stampa e la priorità della vecchia hot folder. Duplex e Gera sono
+stati ricostruiti a livello di montaggio e PDF. La verifica con un tagliatore reale
+resta da fare.
 
 ## Compilazione Windows
 

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from math import isfinite
 from pathlib import Path
 
@@ -52,11 +52,32 @@ class Settings:
     cmyk_marks: bool = True
     label: bool = False
     barcode: bool = False
+    legacy_barcode: bool = False
     barcode_cache: str = ""
     barcode_url: str = ""
     order_id: int = 0
     dpi: int = 200
     white_spot: str = ""
+    normalize_pdf: bool = False
+    duplex: bool = False
+    auto_tolerance: bool = False
+    column_first: bool = False
+    bleed_fit: str = "Mirror"
+    mark_size: float = 5
+    mark_to_image: bool = False
+    mark_margin: bool = False
+    gera_size: float = 300
+    print_positions: bool = False
+    label_height: float = 5
+    label_outside: bool = False
+    index_band: bool = False
+    index_side: bool = False
+    index_width: float = 190
+    order_in_name: bool = False
+    filename_suffix: str = ""
+    multiple: bool = False
+    run_copies: int = 100
+    close_order: bool = False
 
 
 @dataclass(frozen=True)
@@ -94,6 +115,7 @@ class Barcode:
     x: float
     y: float
     cuts: tuple[int, ...]
+    rotation: int = 0
 
     def query(self, order_id):
         params = [f"Cut{i}={cut}" for i, cut in enumerate(self.cuts, 1)]
@@ -122,21 +144,40 @@ def candidates(asset, settings):
         rotations.append((asset.rotation + 90) % 360)
     for rotation in rotations:
         w, h = (asset.height, asset.width) if rotation % 180 else (asset.width, asset.height)
-        if settings.mode == "Formato fisso":
+        if settings.marks == "Gera":
+            if settings.allow_overflow or max(w, h) <= settings.gera_size:
+                w = h = settings.gera_size
+        elif settings.mode == "Formato fisso":
             w, h = settings.format_width, settings.format_height
         elif settings.mode == "Lista formati":
-            size = min(settings.formats, key=lambda f: abs(f[0] - w) + abs(f[1] - h))
-            if not settings.allow_overflow:
-                fitting = [f for f in settings.formats if f[0] >= w and f[1] >= h]
-                if not fitting:
-                    continue
-                size = min(fitting, key=lambda f: abs(f[0] - w) + abs(f[1] - h))
-            w, h = size
+            formats = [f if (f[0] > f[1]) == (w > h) else f[::-1] for f in settings.formats]
+            fitting = [f for f in formats if settings.allow_overflow or (f[0] >= w and f[1] >= h)]
+            if fitting:
+                w, h = min(fitting, key=lambda f: abs(f[0] - w) + abs(f[1] - h))
         yield rotation, w + settings.bleed * 2, h + settings.bleed * 2
 
 
+def label_space(s):
+    return s.label_height if s.label and s.label_outside else 0
+
+
 def impose(assets, s):
-    if s.mode == "Lista formati" and not s.formats:
+    if s.mode != "Tolleranza" or not s.auto_tolerance or not assets:
+        return _impose(assets, s)
+    dims = sorted({round(v) for asset in assets for v in (asset.width, asset.height)})
+    delta = [b - a for a, b in zip(dims, dims[1:]) if b - a > 1]
+    trials = {0, s.tolerance}
+    if delta:
+        trials.update((min(delta), max(delta), (min(delta) + max(delta)) / 2))
+    options = []
+    for trial in sorted(trials):
+        options.append(_impose(assets, replace(s, tolerance=trial)))
+    return min(options, key=lambda pages: (len(pages), sum(p.height for p in pages),
+                                          sum(len(p.rows) for p in pages)))
+
+
+def _impose(assets, s):
+    if s.marks != "Gera" and s.mode == "Lista formati" and not s.formats:
         raise ValueError("Aggiungi almeno un formato alla lista.")
     for asset in assets:
         if not (0 < asset.width <= 10000 and 0 < asset.height <= 10000
@@ -147,11 +188,14 @@ def impose(assets, s):
     if not assets:
         return []
     fotoba = s.marks in ("Fotoba", "Fotoba + CutContour")
-    left = max(s.left, 5 + s.white_gap) if fotoba else s.left
-    right = max(s.right, 5) if fotoba else s.right
-    top = max(s.top, 14) if fotoba else s.top
+    pad = s.mark_size if s.marks == "Crocini" and s.mark_margin else 0
+    extra = label_space(s)
+    left = max(s.left, 5 + s.white_gap) if fotoba else s.left + pad
+    right = max(s.right, s.left + 5 if s.duplex else 5) if fotoba else s.right + pad
+    top = max(s.top, 14) if fotoba else s.top + pad
     gap_x, gap_y = (max(4, s.gap_x), max(14, s.gap_y)) if fotoba else (s.gap_x, s.gap_y)
-    footer = 0 if not fotoba or s.omit_last else 14
+    gap_y += extra
+    footer = (0 if not fotoba or s.omit_last else 14) + extra + pad
     width = s.width - left - right
     height = 10000 if s.automatic_height else s.height
     if width <= 0 or height <= top + s.bottom + footer or s.width > 10000:
@@ -181,6 +225,8 @@ def impose(assets, s):
     def finish():
         end = max(f.y + f.h for f in sheet.frames) + footer + s.bottom
         sheet.height = min(height, max(s.minimum_height, end)) if s.automatic_height else height
+        if s.column_first:
+            transpose_subjects(sheet)
         sheets.append(sheet)
 
     for asset, sizes in variants:
@@ -211,11 +257,30 @@ def impose(assets, s):
     return sheets
 
 
+def transpose_subjects(sheet):
+    # Column order can only swap placements with identical geometry.
+    slots = sorted(((r, c) for r, row in enumerate(sheet.rows) for c in range(len(row))),
+                   key=lambda pos: (pos[1], pos[0]))
+    sources = {}
+    for f in sheet.frames:
+        key = (round(f.w, 3), round(f.h, 3))
+        sources.setdefault(key, []).append(f)
+    for entries in sources.values():
+        entries.reverse()
+    for r, c in slots:
+        f = sheet.rows[r][c]
+        key = (round(f.w, 3), round(f.h, 3))
+        subject = sources[key].pop()
+        sheet.rows[r][c] = replace(f, asset=subject.asset, rotation=subject.rotation)
+
+
 def marks_for(sheet, s):
     if s.marks == "Nessuna":
         return [], []
     left, right = s.left, sheet.width
     contour = s.marks == "Fotoba + CutContour"
+    if s.duplex:
+        right = sheet.width - s.left - 4
     result, barcodes = [], []
 
     def add(x, y, w, h, color="black"):
@@ -225,11 +290,24 @@ def marks_for(sheet, s):
             result.append(Mark(x, y, x2 - x, y2 - y, color))
 
     if s.marks == "Crocini":
+        length = s.mark_size
         for f in sheet.frames:
-            for x, dx in ((f.x, -1), (f.x + f.w, 1)):
-                for y, dy in ((f.y, -1), (f.y + f.h, 1)):
-                    add(x - 6 if dx < 0 else x + 1, y - .1, 5, .2)
-                    add(x - .1, y - 6 if dy < 0 else y + 1, .2, 5)
+            x, y, w, h = content_rect(f, s) if s.mark_to_image and s.fit == "Adatta" else (f.x, f.y, f.w, f.h)
+            for xx, dx in ((x, -1), (x + w, 1)):
+                for yy, dy in ((y, -1), (y + h, 1)):
+                    add(xx - length if dx < 0 else xx, yy, length, .2)
+                    add(xx, yy - length if dy < 0 else yy, .2, length)
+        return result, barcodes
+
+    if s.marks == "Gera":
+        for f in sheet.frames:
+            x, y, w, h = f.x, f.y, f.w, f.h
+            length = min(s.mark_size, s.gap_y)
+            add(x - length, y - s.gap_y, length, s.gap_y)
+            add(x + w, y - s.gap_y, length, s.gap_y)
+            add(x + w, y - length, s.gap_x, length)
+            add(x - s.gap_x, y - length, s.gap_x, length)
+            add(x + w, y + h, length, s.gap_y)
         return result, barcodes
 
     def band(y):
@@ -242,8 +320,9 @@ def marks_for(sheet, s):
         y = row[0].y
         if not contour:
             band(y - 14)
+    end = max(f.y + f.h for f in sheet.frames) + label_space(s)
     if not s.omit_last:
-        band(max(f.y + f.h for f in sheet.frames))
+        band(end)
     for i, row in enumerate(sheet.rows):
         first, last = row[0], row[-1]
         rail = first.x - 5
@@ -272,19 +351,102 @@ def marks_for(sheet, s):
         if signature != previous:
             barcodes.append(Barcode(first.x + 31, first.y - 13, signature))
         previous = signature
+    if s.duplex and not contour:
+        rail2 = sheet.width - s.left - 4
+        add(rail2, 0, 4, sheet.height)
+        first_rail = sheet.rows[0][0].x - 5
+        far_edge = max(f.x + f.w for f in sheet.frames) + 5
+        extent = round((far_edge - first_rail) * 10)
+        previous_back = None
+        for i in range(len(sheet.rows) - 1, -1, -1):
+            row = sheet.rows[i]
+            next_band = sheet.rows[i + 1][0].y - 14 if i + 1 < len(sheet.rows) else end
+            sequence = [30]
+            for frame in row:
+                sequence.append(sequence[-1] + int(frame.w * 10 + .5) + 40)
+            cuts = tuple(extent - value for value in reversed(sequence))
+            if len(cuts) < 6 and cuts[0] > 1000:
+                cuts = (300, *cuts)
+            if cuts != previous_back and (i + 1 < len(sheet.rows) or not s.omit_last):
+                index = far_edge - 36 - 121
+                barcodes.append(Barcode(index, next_band, cuts, 180))
+            prior_band = row[0].y - 14
+            if row[0].h >= 183:
+                add(rail2, prior_band + 183, 2, 3, "white")
+            previous_back = cuts
     return result, barcodes
+
+
+def notes_for(sheet, s, barcodes):
+    if s.label:
+        for f in sheet.frames:
+            y = f.y + f.h if s.label_outside else max(f.y, f.y + f.h - s.label_height)
+            yield (f.asset.title, f.x + 1, y, max(0, f.w - 2), s.label_height)
+    if s.print_positions:
+        for code in barcodes:
+            x = code.x - s.index_width if code.rotation else code.x + 121
+            w = min(s.index_width, sheet.width - x)
+            if x >= 0 and w > 0:
+                yield (code.query(s.order_id), x, code.y, w, min(s.label_height, 12))
+
+
+def index_for(sheet, s):
+    if not (s.index_band or s.index_side):
+        return
+    for row in sheet.rows:
+        items = list(dict.fromkeys(frame.asset for frame in row))
+        first, last = row[0], row[-1]
+        if s.index_band and s.marks in ("Fotoba", "Fotoba + CutContour"):
+            size = min(12, s.index_width / len(items), (sheet.width - first.x) / len(items))
+            for n, asset in enumerate(items):
+                yield asset, sheet.width - size * (len(items) - n), first.y - 14, size
+        if s.index_side:
+            x = last.x + last.w + 10
+            size = min(20, sheet.width - x, last.h / len(items))
+            if size > 1:
+                for n, asset in enumerate(items):
+                    yield asset, x, last.y + n * size, size
 
 
 def content_rect(frame, s):
     a = frame.asset
     w, h = (a.height, a.width) if frame.rotation % 180 else (a.width, a.height)
     tw, th = frame.w - 2 * s.bleed, frame.h - 2 * s.bleed
-    if abs(w - tw) < .001 and abs(h - th) < .001:
-        return frame.x, frame.y, frame.w, frame.h
     scale = 1
     if s.fit == "Riempi":
         scale = max(tw / w, th / h)
     elif s.fit == "Adatta":
         scale = min(tw / w, th / h)
-    w, h = w * scale + 2 * s.bleed, h * scale + 2 * s.bleed
-    return frame.x + (frame.w - w) / 2, frame.y + (frame.h - h) / 2, w, h
+    w, h = w * scale, h * scale
+    stretch = s.bleed and s.bleed_fit in ("Fit", "Adatta", "Riempi", "Originale")
+    if stretch:
+        w, h = w + 2 * s.bleed, h + 2 * s.bleed
+    y = frame.y if stretch else frame.y + s.bleed
+    return frame.x + (frame.w - w) / 2, y, w, h
+
+
+def bleed_axis(start, length, inner_start, inner_length, bleed, pixel):
+    inner_end = inner_start + inner_length
+    end = start + length
+    eps = .001
+    center_start = inner_start - bleed if start < inner_start - eps else inner_start
+    center_end = inner_end + bleed if end > inner_end + eps else inner_end
+    yield start, length, False, center_start, center_end - center_start
+    extension = length if not pixel else length * bleed / min(.1, length)
+    if abs(start - inner_start) < eps:
+        yield inner_start-extension, extension, True, inner_start-bleed, bleed
+    if abs(end - inner_end) < eps:
+        yield inner_end, extension, True, inner_end, bleed
+
+
+def image_tiles(frame, s):
+    x, y, w, h = content_rect(frame, s)
+    if not s.bleed or s.bleed_fit not in ("Mirror", "Pixel"):
+        yield (x, y, w, h), (frame.x, frame.y, frame.w, frame.h), False, False
+        return
+    b, pixel = s.bleed, s.bleed_fit == "Pixel"
+    columns = tuple(bleed_axis(x, w, frame.x+b, frame.w-2*b, b, pixel))
+    rows = tuple(bleed_axis(y, h, frame.y+b, frame.h-2*b, b, pixel))
+    for px, pw, flip_x, cx, cw in columns:
+        for py, ph, flip_y, cy, ch in rows:
+            yield (px, py, pw, ph), (cx, cy, cw, ch), flip_x, flip_y
