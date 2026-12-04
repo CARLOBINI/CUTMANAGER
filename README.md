@@ -5,7 +5,7 @@ Prima versione Windows del montaggio per Fotoba. Il pacchetto di sviluppo si avv
 
 ## Prova il flusso
 
-1. Apri uno o più PDF/JPEG/TIFF/PNG oppure trascinali nella finestra.
+1. Apri i file vettoriali o raster oppure trascinali nella finestra.
 2. Nella scheda **Area** imposta larghezza e margini del rotolo in millimetri.
 3. Nelle schede **Imponi** e **Marche** scegli formato, copie per riga e marche.
 4. Controlla l’anteprima. Le colonne della lista permettono di modificare dimensioni, copie e rotazione.
@@ -17,6 +17,20 @@ compatibili oppure l’URL del servizio che restituisce il barcode per i paramet
 segnala errore. L’anteprima indica lo spazio riservato. L’opzione **Hot folder** può
 importare automaticamente i file oppure esportarli individualmente in una cartella
 distinta. Il lavoro `.cutmanager` conserva riferimenti ai file sorgenti e impostazioni.
+
+## Formati in ingresso
+
+- Vettoriali: PDF, AI con PDF incorporato, SVG e SVGZ. Per l’AI PostScript,
+  EPS e PS serve Ghostscript. DXF, CDR, EMF e WMF passano attraverso gli
+  importatori disponibili di Inkscape. Le versioni dei file e gli effetti
+  supportati dipendono dal convertitore. In SVG filtri o immagini incorporate
+  possono risultare raster anche nel PDF.
+- Raster: JPEG, PNG/APNG, TIFF, PSD con composito, BMP, GIF, WebP, AVIF,
+  HEIC/HEIF, JPEG 2000, JPEG XL, TGA, PCX, DDS, ICO, PNM e altri elencati
+  nel dialogo. I file multipagina aggiungono un soggetto per pagina.
+- CutManager cerca i convertitori nel PATH e nelle installazioni note di
+  Windows. Per scegliere un eseguibile esplicitamente, imposta la variabile
+  `CUTMANAGER_INKSCAPE` oppure `CUTMANAGER_GHOSTSCRIPT` al suo percorso.
 
 ## Riferimento e perimetro
 

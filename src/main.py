@@ -1,6 +1,8 @@
 from pathlib import Path
 import sys
 
+from PySide6.QtWidgets import QApplication
+
 from cutmanager.layout import Settings, impose
 from cutmanager.output import export, inspect
 from cutmanager.window import main
@@ -23,5 +25,6 @@ def cli_export(argv):
 
 if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "--export":
+        app = QApplication(sys.argv[:1])
         sys.exit(cli_export(sys.argv[2:]))
     main()

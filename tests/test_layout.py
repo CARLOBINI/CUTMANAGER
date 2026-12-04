@@ -49,6 +49,26 @@ class LayoutTest(unittest.TestCase):
                 self.assertEqual(doc.pages[0].Resources.XObject.Im0.Subtype, "/Form")
             self.assertTrue(thumbnail(str(target), 0).width > 0)
 
+    def test_jpeg_and_multiframe_tiff_in_same_job(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            jpg = root / "rotated.jpg"
+            im = Image.new("RGB", (72, 144), "orange")
+            exif = im.getexif()
+            exif[274] = 6
+            im.save(jpg, dpi=(72, 144), exif=exif)
+            tif = root / "pages.tiff"
+            im.save(tif, save_all=True, append_images=[Image.new("RGB", (144, 72), "blue")])
+            jpeg, = inspect(jpg)
+            self.assertAlmostEqual(jpeg.width, 25.4)
+            self.assertAlmostEqual(jpeg.height, 25.4)
+            self.assertEqual(len(inspect(tif)), 2)
+            s = Settings(width=200)
+            dest = root / "mixed.pdf"
+            export(dest, impose([jpeg, *inspect(tif)], s), s)
+            with Pdf.open(dest) as doc:
+                self.assertEqual(len(doc.pages[0].Resources.XObject), 3)
+
     def test_tiff_dpi(self):
         with TemporaryDirectory() as folder:
             root = Path(folder)

@@ -1,59 +1,71 @@
 from __future__ import annotations
 
+from array import array
 from contextlib import ExitStack, closing
 from io import BytesIO
+from math import isfinite
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from threading import RLock
 from urllib.parse import urlsplit
 from urllib.request import urlopen
+import sys
 import zlib
 
 from PIL import Image, ImageColor, ImageOps
 from pikepdf import Array, Dictionary, Matrix, Name, Pdf
 import pypdfium2 as pdfium
 
+from .formats import is_vector, vector_source, raster_source
 from .layout import Asset, content_rect, marks_for
 
 
 PT = 72 / 25.4
-RASTER = {".jpg", ".jpeg", ".tif", ".tiff", ".png", ".bmp", ".webp"}
-SUPPORTED = RASTER | {".pdf"}
 PDFIUM_LOCK = RLock()
 
 
 def inspect(path):
     path = Path(path).resolve()
-    if path.suffix.lower() == ".pdf":
-        with Pdf.open(path) as pdf:
+    if is_vector(path):
+        with Pdf.open(vector_source(path)) as pdf:
             result = []
             for index, page in enumerate(pdf.pages):
                 _, _, w, h = form_bounds(page.as_form_xobject())
                 result.append(Asset(str(path), index, w / PT, h / PT))
             return result
-    if path.suffix.lower() not in RASTER:
-        raise ValueError(f"Formato non supportato: {path.name}")
     result = []
-    with Image.open(path) as image:
-        for i in range(image.n_frames):
+    with raster_source(path) as image:
+        for i in range(getattr(image, "n_frames", 1)):
             image.seek(i)
             w, h = image.size
             orientation = image.getexif().get(274)
-            dx, dy = image.info.get("dpi", (300, 300))
-            dx, dy = (dx if dx > 0 else 300), (dy if dy > 0 else 300)
+            dpi = image.info.get("dpi")
+            if image.format == "TIFF":
+                tags = image.tag_v2
+                if tags.get(296, 2) == 1 or 282 not in tags or 283 not in tags:
+                    dpi = None
+            dx, dy = dpi_pair(dpi)
             if orientation in (5, 6, 7, 8):
                 w, h, dx, dy = h, w, dy, dx
             result.append(Asset(str(path), i, w * 25.4 / dx, h * 25.4 / dy))
     return result
 
 
+def dpi_pair(value):
+    try:
+        dx, dy = map(float, value)
+    except (TypeError, ValueError, ZeroDivisionError):
+        return 300, 300
+    return tuple(dpi if isfinite(dpi) and dpi > 0 else 300 for dpi in (dx, dy))
+
+
 def thumbnail(path, index, max_pixels=420):
-    if Path(path).suffix.lower() == ".pdf":
-        with PDFIUM_LOCK, pdfium.PdfDocument(path) as pdf:
+    if is_vector(path):
+        with PDFIUM_LOCK, pdfium.PdfDocument(vector_source(path)) as pdf:
             with closing(pdf[index]) as page:
                 with closing(page.render(scale=max_pixels / max(page.get_size()))) as bitmap:
                     return bitmap.to_pil().convert("RGBA")
-    with Image.open(path) as image:
+    with raster_source(path) as image:
         image.seek(index)
         image.thumbnail((max_pixels, max_pixels), Image.Resampling.LANCZOS)
         return ImageOps.exif_transpose(image).convert("RGBA")
@@ -76,26 +88,41 @@ def operator(values, name):
 
 
 def image_object(pdf, image):
-    if image.mode in ("1", "RGB", "CMYK", "L"):
+    if image.mode in ("1", "RGB", "CMYK", "L") and "transparency" not in image.info:
         base = image
         alpha = None
-    elif image.mode in ("P", "PA", "LA", "RGBA"):
+    elif image.mode in ("P", "PA", "LA", "RGBA") or "transparency" in image.info:
         rgba = image.convert("RGBA")
         alpha = rgba.getchannel("A")
-        base = rgba.convert("L" if image.mode == "LA" else "RGB")
+        base = rgba.convert("L" if image.mode in ("1", "L", "LA") else "RGB")
+    elif image.mode in ("I;16", "I;16L", "I;16B", "I;16N"):
+        base = image.convert("I;16")
+        alpha = None
+    elif image.mode in ("RGBX", "YCbCr", "RGBa"):
+        converted = image.convert("RGBA" if image.mode == "RGBa" else "RGB")
+        return image_object(pdf, converted)
     else:
         raise ValueError(f"Il formato raster {image.mode} non è disponibile per l’esportazione PDF.")
     color_space, components = {
         "1": (Name.DeviceGray, 1), "L": (Name.DeviceGray, 1),
-        "RGB": (Name.DeviceRGB, 3), "CMYK": (Name.DeviceCMYK, 4)
+        "RGB": (Name.DeviceRGB, 3), "CMYK": (Name.DeviceCMYK, 4), "I;16": (Name.DeviceGray, 1)
     }[base.mode]
     profile = image.info.get("icc_profile")
     if profile:
         icc = pdf.make_stream(profile, N=components, Alternate=color_space)
         color_space = Array([Name.ICCBased, icc])
-    result = pdf.make_stream(zlib.compress(base.tobytes()), Type=Name.XObject,
+    bits = 1 if base.mode == "1" else 8
+    raw = base.tobytes()
+    if base.mode == "I;16":
+        bits = 16
+        words = array("H")
+        words.frombytes(raw)
+        if sys.byteorder == "little":
+            words.byteswap()
+        raw = words.tobytes()
+    result = pdf.make_stream(zlib.compress(raw), Type=Name.XObject,
                              Subtype=Name.Image, Width=base.width, Height=base.height,
-                             ColorSpace=color_space, BitsPerComponent=1 if base.mode == "1" else 8,
+                             ColorSpace=color_space, BitsPerComponent=bits,
                              Filter=Name.FlateDecode)
     if alpha:
         result.SMask = pdf.make_stream(zlib.compress(alpha.tobytes()), Type=Name.XObject,
@@ -141,9 +168,9 @@ class Sources:
         key = (asset.path, asset.page)
         if key in self.objects:
             return self.objects[key]
-        if Path(asset.path).suffix.lower() == ".pdf":
+        if is_vector(asset.path):
             if asset.path not in self.documents:
-                doc = self.stack.enter_context(Pdf.open(asset.path))
+                doc = self.stack.enter_context(Pdf.open(vector_source(asset.path)))
                 self.documents[asset.path] = doc
                 for intent in doc.Root.get("/OutputIntents", []):
                     profile = intent.get("/DestOutputProfile")
@@ -155,7 +182,7 @@ class Sources:
                 raise ValueError(f"Riquadro PDF non valido: {asset.title}")
             result = (self.output.copy_foreign(form), x, y, w, h)
         else:
-            with Image.open(asset.path) as source:
+            with raster_source(asset.path) as source:
                 source.seek(asset.page)
                 result = (image_object(self.output, ImageOps.exif_transpose(source)), 0, 0, 1, 1)
         self.objects[key] = result

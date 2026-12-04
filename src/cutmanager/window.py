@@ -19,7 +19,8 @@ from PySide6.QtWidgets import (
 )
 
 from .layout import Asset, Settings, content_rect, formats_from_text, impose, marks_for
-from .output import SUPPORTED, export, inspect, thumbnail
+from .formats import SOURCE_FILTERS, SUPPORTED
+from .output import export, inspect, thumbnail
 
 ASSETS = Path(__file__).with_name("assets")
 STYLE = """
@@ -360,7 +361,7 @@ class Window(QMainWindow):
         return widget
 
     def choose_files(self):
-        paths, _ = QFileDialog.getOpenFileNames(self, "Apri sorgenti", "", "PDF e immagini (*.pdf *.jpg *.jpeg *.tif *.tiff *.png *.bmp *.webp)")
+        paths, _ = QFileDialog.getOpenFileNames(self, "Apri sorgenti", "", SOURCE_FILTERS)
         if paths:
             self.import_files(paths)
 
@@ -396,7 +397,7 @@ class Window(QMainWindow):
             path = Path(url.toLocalFile())
             if path.is_dir():
                 paths.extend(str(p) for p in sorted(path.iterdir()) if p.is_file() and p.suffix.lower() in SUPPORTED)
-            elif path.suffix.lower() in SUPPORTED:
+            elif path.is_file():
                 paths.append(str(path))
         if paths:
             event.acceptProposedAction()
