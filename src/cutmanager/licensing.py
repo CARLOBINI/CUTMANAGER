@@ -123,17 +123,14 @@ def validate(document, machine, hardware, expected="", offline=False, now=None):
     now = now or datetime.now()
     code = verify_binding(document, machine, hardware, expected)
     image = document.get("immagine")
-    require(isinstance(image, dict) and image.get("presente") is True
-            and type(image.get("driver_installabili")) is int and 0 <= image["driver_installabili"] <= 100000,
-            "Immagine KeyCBX non disponibile o non valida.")
-    key_type = str(image.get("tipo_nei_byte", "")).strip()
-    if re.fullmatch(r"7\s*=\s*MultiSelectDriver", key_type, re.IGNORECASE) and "record_dal_257" in image:
-        models = image["record_dal_257"]
-        require(isinstance(models, dict), "Gruppo delle abilitazioni dei modelli non valido.")
-        activated, count = models.get("attivate"), models.get("attivate_quanti")
-        require(isinstance(activated, list) and type(count) is int and count == len(activated)
-                and all(isinstance(item, str) and item.strip() for item in activated),
-                "Elenco dei modelli attivati non valido.")
+    modules = image.get("moduli") if isinstance(image, dict) else None
+    bits = modules.get("stringa") if isinstance(modules, dict) else None
+    names = modules.get("elenco") if isinstance(modules, dict) else None
+    require(isinstance(bits, str) and re.fullmatch(r"[01]{64}", bits)
+            and bits[14] == "1"
+            and isinstance(names, list)
+            and any(isinstance(name, str) and re.match(r"^\s*15\s*-", name) for name in names),
+            "La licenza non abilita CutManager (modulo 15).")
     license_type = str(document.get("tipo", "")).strip().casefold()
     expiry_type = str(document.get("scadenza_di", "")).strip().casefold()
     expiry = str(document.get("scadenza", "")).strip()
@@ -162,7 +159,8 @@ class LicenseProvider:
     def __init__(self):
         shared = QSettings("DevStudioLab", "PrintStudio")
         self.kind = shared.value("licensing/kind", "")
-        self.selected_usb = shared.value("licensing/keyId", "")
+        local = QSettings("DevStudio", "CutManager")
+        self.selected_usb = local.value("licensing/activeUsbId", "") or shared.value("licensing/keyId", "")
         self.internet = shared.value("licensing/serial", "")
         override = os.getenv("DEVSTUDIO8I_APP_DIR")
         app = Path(sys.executable).parent
@@ -171,6 +169,7 @@ class LicenseProvider:
         cache = local_appdata / "DevStudio" / "CutManager"
         self.refusal_dir = cache / "licensing"
         self.registration_file = self.refusal_dir / "internet-license.json"
+        self.usb_registration_file = self.refusal_dir / "usb-license.json"
         self.apps = ([Path(override)] if override else []) + [
             DEV_CHECKOUT / "app", Path(os.environ.get("ProgramFiles", "C:/Program Files")) / "DevStudio/PrintStudio/app",
             OLD_PORTABLE / "app", bundled, app,
@@ -243,34 +242,77 @@ class LicenseProvider:
     def machine_id(self):
         return identity(self.engine("identity").get("machineId", ""), False)
 
-    def registration_url(self, serial, language):
-        self.secret()
-        code = serial_number(serial)
-        machine = self.machine_id()
+    def usb_ids(self):
+        keys = self.engine("hardware-ids").get("keys", [])
+        return sorted({identity(key["keyId"], True) for key in keys
+                       if isinstance(key, dict) and "keyId" in key})
+
+    def preferred_hardware(self):
+        selection = QSettings("DevStudio", "CutManager").value("licensing/activeKind", "")
+        if selection in ("hardware", "internet"):
+            return selection == "hardware"
+        return not self.registration_file.exists() and self.kind == "hardware"
+
+    def remembered_internet_serial(self):
+        if self.registration_file.is_file():
+            try:
+                return serial_number(self.load_registration(self.registration_file, self.secret()).get("serial", ""))
+            except (OSError, LicenseError):
+                return ""
+        return self.internet
+
+    def load_registration(self, path, password):
+        with path.open("rb") as stream:
+            return decode_envelope(stream.read(MAX_SIZE + 1), password)
+
+    def connected_usb(self, usb_id=""):
+        available = self.usb_ids()
+        if usb_id:
+            machine = identity(usb_id, True)
+            require(machine in available, "Inserisci la chiave USB della licenza attiva di DevStudio.")
+            return machine
+        require(len(available) == 1, "Nessuna chiave USB univoca. Seleziona la chiave da verificare.")
+        return available[0]
+
+    def registration_url(self, serial, language, *, usb_id=""):
+        password = self.secret()
+        if usb_id:
+            machine = self.connected_usb(usb_id)
+            response = self.online(machine, True, "", language, password, lookup=True)
+            code = verify_binding(response, machine, True, "")
+        else:
+            code = serial_number(serial)
+            machine = self.machine_id()
         return KEY_SERVICE + "?" + urlencode({"serial": code, "id": machine,
             "lang": re.split("[_-]", language, 1)[0].lower(), "reg": "y", "crp": "y", "qrcode": "y"})
 
     def register_internet(self, data, serial):
+        return self.register(data, serial)
+
+    def register(self, data, serial, *, usb_id=""):
         password = self.secret()
-        machine = self.machine_id()
-        wanted = serial_number(serial)
+        hardware = bool(usb_id)
+        machine = self.connected_usb(usb_id) if hardware else self.machine_id()
+        wanted = "" if hardware else serial_number(serial)
+        path = self.usb_registration_file if hardware else self.registration_file
         decoded = decode_envelope(data, password)
         if decoded.get("schema") == "PrintStudio.fci/1":
-            require(decoded.get("id") == machine and decoded.get("serial") == wanted
-                    and decoded.get("hardware") is False and not decoded.get("denied"),
-                    "Il file non appartiene alla licenza Internet di questo computer.")
+            require(decoded.get("id") == machine and (not wanted or decoded.get("serial") == wanted)
+                    and decoded.get("hardware") is hardware and not decoded.get("denied"),
+                    "Il file non appartiene alla licenza selezionata su questo computer.")
             decoded = decoded.get("document")
         require(isinstance(decoded, dict), "Documento di licenza non valido.")
-        active = validate(decoded, machine, False, wanted)
+        active = validate(decoded, machine, hardware, wanted)
+        wanted = active.serial
         wrapped = {"schema": "PrintStudio.fci/1", "id": machine, "serial": wanted,
-                   "hardware": False, "document": decoded}
+                   "hardware": hardware, "document": decoded}
         clear = json.dumps(wrapped, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
         cipher = Blowfish.new(password, Blowfish.MODE_ECB).encrypt(clear + bytes(-len(clear) % 8))
         encrypted = json.dumps({"pagina": "keycbx.php", "chiave": "keycbx1", "cifrato": "blowfish-ecb-esa",
                                 "byte": len(clear), "crc32": f"{zlib.crc32(clear):08X}", "dati": cipher.hex()}).encode()
         require(len(encrypted) <= MAX_SIZE, "Immagine della licenza troppo grande.")
-        self.registration_file.parent.mkdir(parents=True, exist_ok=True)
-        output = QSaveFile(str(self.registration_file))
+        path.parent.mkdir(parents=True, exist_ok=True)
+        output = QSaveFile(str(path))
         require(output.open(QIODevice.OpenModeFlag.WriteOnly), "Impossibile salvare la licenza Internet.")
         if output.write(encrypted) != len(encrypted):
             output.cancelWriting()
@@ -296,33 +338,37 @@ class LicenseProvider:
             if isinstance(exc.reason, (socket.gaierror, TimeoutError, ConnectionError)):
                 raise TransportUnavailable("Connessione KeyCBX non disponibile.") from exc
             raise LicenseError("Servizio KeyCBX non disponibile o connessione non verificata.") from exc
+        if lookup:
+            discovery = object_from(data)
+            if "dati" not in discovery:
+                return discovery
         return decode_envelope(data, password)
 
-    def verify(self, language="it"):
-        self.ready_engine()
+    def verify(self, language="it", *, hardware_mode=None, usb_id="", serial=""):
         password = self.secret()
-        local_registration = self.registration_file.is_file()
-        hardware = not local_registration and (self.kind == "hardware" or not self.internet)
+        if hardware_mode is None:
+            selection = QSettings("DevStudio", "CutManager").value("licensing/activeKind", "")
+            hardware_mode = self.preferred_hardware() or (
+                not selection and not self.registration_file.exists() and not self.internet)
+        hardware = hardware_mode
+        path = self.usb_registration_file if hardware else self.registration_file
+        path_exists = path.is_file()
         if hardware:
-            keys = self.engine("hardware-ids").get("keys", [])
-            available = {identity(k["keyId"], True) for k in keys if isinstance(k, dict) and "keyId" in k}
-            if self.selected_usb:
-                machine = identity(self.selected_usb, True)
-                require(machine in available, "Inserisci la chiave USB della licenza attiva di DevStudio.")
-            else:
-                require(len(available) == 1, "Nessuna licenza attiva. Registra una licenza Internet oppure collega la chiave USB di DevStudio.")
-                machine = next(iter(available))
+            machine = self.connected_usb(usb_id or self.selected_usb)
             wanted = ""
         else:
             machine = self.machine_id()
-            wanted = serial_number(self.internet) if not local_registration else ""
-        if local_registration:
-            with self.registration_file.open("rb") as stream:
-                wrapper = decode_envelope(stream.read(MAX_SIZE + 1), password)
-            require(wrapper.get("schema") == "PrintStudio.fci/1" and wrapper.get("id") == machine
-                    and wrapper.get("hardware") is False, "La registrazione Internet appartiene a un altro computer.")
-            code = wanted = serial_number(wrapper.get("serial", ""))
+            wanted = serial_number(serial or self.internet) if serial or (not path_exists and self.internet) else ""
+        wrapper = self.load_registration(path, password) if path_exists else None
+        if (wrapper is not None and wrapper.get("schema") == "PrintStudio.fci/1"
+                and wrapper.get("id") == machine and wrapper.get("hardware") is hardware
+                and (not wanted or wrapper.get("serial") == wanted)):
+            code = serial_number(wrapper.get("serial", ""))
+            if not hardware:
+                wanted = code
         else:
+            if not hardware:
+                require(wanted, "Registra una licenza Internet per continuare.")
             code, wrapper = self.read_image(machine, hardware, wanted, password)
         token = hashlib.sha256(f"{machine}:{code}".encode("ascii")).hexdigest()
         denied = self.refusal_dir / (token + ".denied")

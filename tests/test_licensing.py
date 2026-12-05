@@ -8,7 +8,7 @@ import zlib
 
 from Crypto.Cipher import Blowfish
 
-from cutmanager.licensing import LicenseError, LicenseProvider, TransportUnavailable, decode_envelope
+from cutmanager.licensing import LicenseError, LicenseProvider, TransportUnavailable, decode_envelope, validate
 
 
 PASSWORD = b"fixture-secret-only"
@@ -27,11 +27,12 @@ def envelope(document):
 class LicensingTests(unittest.TestCase):
     def setUp(self):
         data = self.enterContext(TemporaryDirectory())
-        self.enterContext(patch("cutmanager.licensing.QSettings"))
+        self.enterContext(patch("cutmanager.licensing.QSettings")).return_value.value.return_value = ""
         self.provider = LicenseProvider()
         self.provider.images = [Path(data)]
         self.provider.refusal_dir = Path(data) / "refused"
         self.provider.registration_file = Path(data) / "internet-license.json"
+        self.provider.usb_registration_file = Path(data) / "usb-license.json"
         self.enterContext(patch.object(self.provider, "ready_engine"))
         self.enterContext(patch.object(self.provider, "secret", return_value=PASSWORD))
 
@@ -43,7 +44,7 @@ class LicensingTests(unittest.TestCase):
         document = {"ok": True, "codice_seriale": SERIAL, "codice_univoco_dichiarato": machine,
                     "codice_attuale": machine, "coincidono": True, "tipo_chiave": self.provider.kind,
                     "tipo": "Full", "scadenza_di": "supporto", "scadenza": "2030-01-01",
-                    "immagine": {"presente": True, "driver_installabili": 0}}
+                    "immagine": {"moduli": {"stringa": "0"*14 + "1" + "0"*49, "elenco": ["15 - Descrizione di prova"]}}}
         wrapper = {"schema": "PrintStudio.fci/1", "id": machine, "serial": SERIAL, "hardware": hardware,
                    "document": document, "denied": denied}
         name = SERIAL[:4] if hardware else SERIAL
@@ -112,3 +113,31 @@ class LicensingTests(unittest.TestCase):
                 with self.assertRaises(LicenseError):
                     self.provider.register_internet(envelope(rejected), SERIAL)
                 self.assertEqual(self.provider.registration_file.read_bytes(), on_disk)
+
+
+    def test_module_requires_number_and_one_based_bit_without_driver_policy(self):
+        document = self.set_license()
+        with patch.object(self.provider, "engine", return_value={"machineId": MACHINE}):
+            with patch.object(self.provider, "online", return_value=document):
+                self.assertEqual(self.provider.verify().serial, SERIAL)
+                modules = document["immagine"]["moduli"]
+                modules["stringa"] = "0"*15 + "1" + "0"*48
+                with self.assertRaisesRegex(LicenseError, "modulo 15"):
+                    self.provider.verify()
+                modules["stringa"] = "0"*14 + "1" + "0"*49
+                modules["elenco"] = ["150 - Driver TextJet", "16 - Driver TextJet"]
+                with self.assertRaisesRegex(LicenseError, "modulo 15"):
+                    self.provider.verify()
+
+
+    def test_deadline_uses_release_date_for_full_and_current_time_for_term(self):
+        document = self.set_license()
+        document.update(scadenza="2026-12-03")
+        self.assertTrue(validate(document, MACHINE, False, now=datetime(2028, 1, 1)).full)
+        document.update(scadenza="2026-12-02")
+        with self.assertRaisesRegex(LicenseError, "Supporto scaduto"):
+            validate(document, MACHINE, False, now=datetime(2026, 12, 1))
+        document.update(tipo="a tempo", scadenza_di="termine", scadenza="2026-12-05")
+        self.assertFalse(validate(document, MACHINE, False, now=datetime(2026, 12, 5, 23, 59)).full)
+        with self.assertRaisesRegex(LicenseError, "scaduta"):
+            validate(document, MACHINE, False, now=datetime(2026, 12, 6))

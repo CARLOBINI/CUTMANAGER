@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
     QFileDialog, QFormLayout, QFrame, QGraphicsScene, QGraphicsView,
     QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit,
     QPushButton, QSpinBox, QSplitter, QTableWidget,
-    QTableWidgetItem, QToolButton, QVBoxLayout, QWidget,
+    QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
 from .layout import (
@@ -30,11 +30,11 @@ from .i18n import Language, tr
 from .assistant import Assistant
 from .licensing import LicenseProvider
 from .protection import ProtectionDialog
+from .toolbar import XojoToolbar
 
 ASSETS = Path(__file__).with_name("assets")
 STYLE = """
 QMainWindow { background:#e1e1e1; }
-QFrame#toolbar { background:#c7c7c7; border-bottom:1px solid #969696; }
 QToolButton { color:#202020; padding:2px; }
 QToolButton:hover { background:#e6e6e6; }
 QHeaderView::section { background:#dedede; border:0; border-right:1px solid #bbb; padding:6px; }
@@ -177,36 +177,28 @@ class Window(QMainWindow):
 
     def protection_dialog(self):
         dialog = ProtectionDialog(self, ASSETS / "CutManagerSplash.png")
-        QTimer.singleShot(0, dialog.verify_existing)
+        QTimer.singleShot(0, dialog.start)
         dialog.exec()
 
     def toolbar(self):
-        frame = QFrame(objectName="toolbar")
-        row = QHBoxLayout(frame)
-        row.setContentsMargins(9, 3, 10, 4)
-        row.setSpacing(4)
-        for icon, label, action in (
-            ("open", "Apri file", self.choose_files), ("hotfolder", "Hot folder", self.configure_hot_folder),
+        return XojoToolbar(ASSETS / "toolbar", (
+            ("open", "Apri file", self.choose_files),
+            ("hotfolder", "Hot folder", self.configure_hot_folder),
+            ("panels", "Apri con pannelli", None),
             ("destination", "Destinazione", self.choose_destination),
-            ("preview", "Anteprima", self.refresh_preview), ("export", "Esporta", self.choose_export),
+            ("preview", "Anteprima", self.refresh_preview),
+            ("export", "Esporta", self.choose_export),
+        ), (
             ("report", "Rapporto", self.show_report),
-            ("assistant", "Assistente IA", lambda: self.assistant.open_chat()),
-        ):
-            if icon == "report":
-                row.addStretch()
-            button = QToolButton(objectName="guide_" + icon)
-            path = ASSETS / (icon + ".png") if icon != "assistant" else ASSETS / "assistant/robot.svg"
-            button.setIcon(QIcon(str(path)))
-            if icon == "assistant":
-                button.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
-                button.customContextMenuRequested.connect(lambda point, w=button: self.assistant.menu().exec(w.mapToGlobal(point)))
-            button.setIconSize(QSize(78, 64))
-            button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
-            button.setText(label)
-            button.setToolTip(label)
-            button.clicked.connect(action)
-            row.addWidget(button)
-        return frame
+            ("tile", "Tiling / Mosaic", None),
+            ("home", "Preferenze output", lambda: self.sidebar.output_dialog()),
+        ), self.assistant_from_toolbar, self.assistant_menu_from_toolbar)
+
+    def assistant_from_toolbar(self):
+        self.assistant.open_chat()
+
+    def assistant_menu_from_toolbar(self, position):
+        self.assistant.menu().exec(position)
 
     def make_menu(self):
         menu = self.menuBar().addMenu("&File")
@@ -986,7 +978,7 @@ def main():
     window = Window()
     app.setQuitOnLastWindowClosed(False)
     dialog = ProtectionDialog(window, ASSETS / "CutManagerSplash.png", startup=True)
-    QTimer.singleShot(0, dialog.verify_existing)
+    QTimer.singleShot(0, dialog.start)
     if dialog.exec() != QDialog.DialogCode.Accepted:
         sys.exit(0)
     window.show()

@@ -68,12 +68,12 @@ Con la modalità demo puoi importare file, impaginare e usare l’anteprima. La
 chat e le esportazioni manuali, hot folder e console richiedono una licenza valida.
 
 All’avvio CutManager mostra la finestra della licenza. Se la licenza è già
-valida, apre direttamente il programma. Per registrare una licenza Internet
+valida, mostra il riepilogo ed entra dopo cinque secondi. Per registrare una licenza Internet
 inserisci il seriale, premi **Registrazione Internet…** e completa il passaggio
 su devstudio.it nel browser. Scarica il file dal sito, quindi premi **Importa
 file di licenza…** in CutManager. Dopo la verifica CutManager salva
 `%LOCALAPPDATA%/DevStudio/CutManager/licensing/internet-license.json` in formato
-KeyCBX cifrato. **? → Protezione DevStudio** riapre la finestra.
+KeyCBX cifrato. **? → Protezione DevStudio** riapre la finestra. Per la chiave Rockey puoi selezionare l’ID USB e verificare o importare la registrazione. CutManager controlla il modulo 15 sia nella lista sia nella quindicesima posizione della stringa dei moduli. Per una licenza Full verifica la copertura della data di rilascio, per una licenza a tempo verifica la scadenza.
 
 Il pacchetto Windows include il motore di licenza della release PrintStudio
 0.3.25. Può riusare anche una licenza registrata da DevStudio 8i. Se
@@ -126,8 +126,8 @@ di riferimento si trova in `PhotoAPP/photoapp 2.2 3dAI.xojo_xml_project`, blocco
 controlli e gli eventi associati. Sono pertinenti soprattutto i flussi
 `addfilelist`, `UsaformatiFOT`, `crea_impose`, `Creapreview`, `CreaPDF`,
 `creabarecodefotoba`, `scrivifilemark`, `PreparaImposeHF` e `elaboraHF`.
-Le icone di apertura, destinazione, anteprima, elaborazione e rapporto provengono
-dai collegamenti in `PhotoAPP/Image/ToolBar`. Il programma è isolato da PhotoAPP e
+Il fondale della barra e le immagini dei tasti in riposo, passaggio del mouse e
+pressione provengono dai collegamenti in `PhotoAPP/Image/ToolBar`. Il programma è isolato da PhotoAPP e
 PrintStudio.
 
 L’interfaccia usa Qt 6.12 Widgets, la stessa famiglia tecnologica di PrintStudio,
