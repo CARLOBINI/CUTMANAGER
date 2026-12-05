@@ -52,6 +52,42 @@ White Gap in mm. L’altezza automatica mostra la misura calcolata.
 
 Tiling, Mosaic, Manage Image e il collegamento al RIP restano fuori da questa fase.
 
+## Lingue e assistente DevStudio
+
+Il menu **Lingua** usa le otto lingue di DevStudio 8i. Le traduzioni condivise
+vengono importate dal suo Git, le etichette specifiche di CutManager sono nel
+catalogo locale. La lingua scelta vale anche per le visite e le risposte in chat.
+
+**F1** apre la chat. Il robot e la voce sono configurabili. Dal menu **?** si
+possono ripetere la presentazione completa, aprire visite per argomento e fare la
+prova di collegamento. Le presentazioni usano i controlli reali e funzionano anche
+offline. La chat usa il servizio HTTPS su devstudio.it. Accetta lo stesso codice
+DevStudio 8i e riusa il codice manuale già salvato da PrintStudio per lo stesso
+utente Windows. Se PrintStudio si autentica tramite licenza attiva o dongle, indica
+in CutManager il codice autorizzato nel servizio. CutManager non accede al dongle.
+Il codice manuale è protetto con DPAPI e la chiave del servizio resta sul server.
+
+L’assistente conosce la guida CutManager, le misure e le opzioni del lavoro, gli
+ultimi errori e le ultime operazioni. I dati dei controlli escludono percorsi,
+nomi dei file e credenziali. Le segnalazioni si possono rivedere prima di inviarle
+allo stesso servizio DevStudio. CutManager non raccoglie minidump.
+
+### Aggiornare dal Git DevStudio 8i
+
+Dopo un fetch della copia di riferimento, da CutManager esegui:
+
+```powershell
+python tools/sync_devstudio.py 'E:\Git ai\carlo_sviluppo' --ref origin/main
+```
+
+L’importatore legge l’istantanea Git senza fare checkout, aggiorna lingue ed
+etichette condivise e registra il commit in `assets/locales/devstudio.json`.
+Segnala quali file dell’assistente upstream sono cambiati. Per aggiornare le
+funzioni, adatta il cambiamento ai controlli e al flusso di CutManager, poi rivedi
+`assets/assistant/guida.md`, `assets/assistant/tours/cutmanager.json` e
+`assets/locales/cutmanager.json` se cambiano guida o testi. I flussi RIP e di
+licenza di DevStudio sono specifici al prodotto e non vengono importati.
+
 ## Formati in ingresso
 
 - Vettoriali: PDF, AI con PDF incorporato, SVG e SVGZ. Per l’AI PostScript,

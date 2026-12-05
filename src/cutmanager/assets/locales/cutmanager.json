@@ -1,0 +1,1232 @@
+{
+  "Image Filter": {
+    "it": "Area di lavoro",
+    "en": "Image Filter",
+    "es": "Área de trabajo",
+    "de": "Arbeitsfläche",
+    "fr": "Zone de travail",
+    "pt": "Área de trabalho",
+    "zh_CN": "工作区",
+    "ja": "作業領域"
+  },
+  "Work Area": {
+    "it": "Area di lavoro",
+    "en": "Work Area",
+    "es": "Área de trabajo",
+    "de": "Arbeitsfläche",
+    "fr": "Zone de travail",
+    "pt": "Área de trabalho",
+    "zh_CN": "工作区",
+    "ja": "作業領域"
+  },
+  "Reset All": {
+    "it": "Ripristina tutto",
+    "en": "Reset All",
+    "es": "Restablecer todo",
+    "de": "Alles zurücksetzen",
+    "fr": "Tout réinitialiser",
+    "pt": "Restaurar tudo",
+    "zh_CN": "全部重置",
+    "ja": "すべてリセット"
+  },
+  "Auto height": {
+    "it": "Altezza automatica",
+    "en": "Auto height",
+    "es": "Altura automática",
+    "de": "Automatische Höhe",
+    "fr": "Hauteur automatique",
+    "pt": "Altura automática",
+    "zh_CN": "自动高度",
+    "ja": "高さ自動"
+  },
+  "Margins (cm)": {
+    "it": "Margini (cm)",
+    "en": "Margins (cm)",
+    "es": "Márgenes (cm)",
+    "de": "Ränder (cm)",
+    "fr": "Marges (cm)",
+    "pt": "Margens (cm)",
+    "zh_CN": "边距（厘米）",
+    "ja": "余白（cm）"
+  },
+  "High": {
+    "it": "Alto",
+    "en": "Top",
+    "es": "Superior",
+    "de": "Oben",
+    "fr": "Haut",
+    "pt": "Superior",
+    "zh_CN": "上",
+    "ja": "上"
+  },
+  "Low": {
+    "it": "Basso",
+    "en": "Bottom",
+    "es": "Inferior",
+    "de": "Unten",
+    "fr": "Bas",
+    "pt": "Inferior",
+    "zh_CN": "下",
+    "ja": "下"
+  },
+  "Left": {
+    "it": "Sinistra",
+    "en": "Left",
+    "es": "Izquierda",
+    "de": "Links",
+    "fr": "Gauche",
+    "pt": "Esquerda",
+    "zh_CN": "左",
+    "ja": "左"
+  },
+  "Right": {
+    "it": "Destra",
+    "en": "Right",
+    "es": "Derecha",
+    "de": "Rechts",
+    "fr": "Droite",
+    "pt": "Direita",
+    "zh_CN": "右",
+    "ja": "右"
+  },
+  "Step X": {
+    "it": "Passo X",
+    "en": "Step X",
+    "es": "Paso X",
+    "de": "Schritt X",
+    "fr": "Pas X",
+    "pt": "Passo X",
+    "zh_CN": "X 间距",
+    "ja": "X 間隔"
+  },
+  "Step Y": {
+    "it": "Passo Y",
+    "en": "Step Y",
+    "es": "Paso Y",
+    "de": "Schritt Y",
+    "fr": "Pas Y",
+    "pt": "Passo Y",
+    "zh_CN": "Y 间距",
+    "ja": "Y 間隔"
+  },
+  "Min H.": {
+    "it": "Alt. min.",
+    "en": "Min. H.",
+    "es": "Alt. mín.",
+    "de": "Min. H.",
+    "fr": "H. min.",
+    "pt": "Alt. mín.",
+    "zh_CN": "最小高度",
+    "ja": "最小高さ"
+  },
+  "Normalize PDF": {
+    "it": "Normalizza PDF",
+    "en": "Normalize PDF",
+    "es": "Normalizar PDF",
+    "de": "PDF normalisieren",
+    "fr": "Normaliser le PDF",
+    "pt": "Normalizar PDF",
+    "zh_CN": "规范化 PDF",
+    "ja": "PDF を正規化"
+  },
+  "Out Folder": {
+    "it": "Cartella di uscita",
+    "en": "Output folder",
+    "es": "Carpeta de salida",
+    "de": "Ausgabeordner",
+    "fr": "Dossier de sortie",
+    "pt": "Pasta de saída",
+    "zh_CN": "输出文件夹",
+    "ja": "出力フォルダー"
+  },
+  "In Folder": {
+    "it": "Cartella di ingresso",
+    "en": "Input folder",
+    "es": "Carpeta de entrada",
+    "de": "Eingabeordner",
+    "fr": "Dossier d’entrée",
+    "pt": "Pasta de entrada",
+    "zh_CN": "输入文件夹",
+    "ja": "入力フォルダー"
+  },
+  "Impose": {
+    "it": "Imponi",
+    "en": "Impose",
+    "es": "Imposición",
+    "de": "Ausschießen",
+    "fr": "Imposition",
+    "pt": "Imposição",
+    "zh_CN": "拼版",
+    "ja": "面付け"
+  },
+  "Custom": {
+    "it": "Personalizzato",
+    "en": "Custom",
+    "es": "Personalizado",
+    "de": "Benutzerdefiniert",
+    "fr": "Personnalisé",
+    "pt": "Personalizado",
+    "zh_CN": "自定义",
+    "ja": "カスタム"
+  },
+  "As is": {
+    "it": "Come da originale",
+    "en": "As is",
+    "es": "Original",
+    "de": "Wie Vorlage",
+    "fr": "Format original",
+    "pt": "Como no original",
+    "zh_CN": "按原样",
+    "ja": "原寸"
+  },
+  "Tolerance": {
+    "it": "Tolleranza",
+    "en": "Tolerance",
+    "es": "Tolerancia",
+    "de": "Toleranz",
+    "fr": "Tolérance",
+    "pt": "Tolerância",
+    "zh_CN": "公差",
+    "ja": "許容差"
+  },
+  "Reverse Direction": {
+    "it": "Inverti direzione",
+    "en": "Reverse Direction",
+    "es": "Invertir dirección",
+    "de": "Richtung umkehren",
+    "fr": "Inverser le sens",
+    "pt": "Inverter direção",
+    "zh_CN": "反向",
+    "ja": "方向を反転"
+  },
+  "Duplex": {
+    "it": "Fronte-retro",
+    "en": "Duplex",
+    "es": "Dúplex",
+    "de": "Duplex",
+    "fr": "Recto verso",
+    "pt": "Frente e verso",
+    "zh_CN": "双面",
+    "ja": "両面"
+  },
+  "Images for Row": {
+    "it": "Immagini per riga",
+    "en": "Images per row",
+    "es": "Imágenes por fila",
+    "de": "Bilder pro Zeile",
+    "fr": "Images par ligne",
+    "pt": "Imagens por linha",
+    "zh_CN": "每行图像数",
+    "ja": "行あたりの画像数"
+  },
+  "List Format": {
+    "it": "Elenco formati",
+    "en": "Format list",
+    "es": "Lista de formatos",
+    "de": "Formatliste",
+    "fr": "Liste de formats",
+    "pt": "Lista de formatos",
+    "zh_CN": "格式列表",
+    "ja": "形式一覧"
+  },
+  "Overflow": {
+    "it": "Consenti eccedenza",
+    "en": "Allow overflow",
+    "es": "Permitir desborde",
+    "de": "Überstand zulassen",
+    "fr": "Autoriser le débordement",
+    "pt": "Permitir excesso",
+    "zh_CN": "允许溢出",
+    "ja": "はみ出しを許可"
+  },
+  "add bleed (2mm)": {
+    "it": "Aggiungi abbondanza (2 mm)",
+    "en": "Add bleed (2 mm)",
+    "es": "Añadir sangrado (2 mm)",
+    "de": "Beschnitt hinzufügen (2 mm)",
+    "fr": "Ajouter un fond perdu (2 mm)",
+    "pt": "Adicionar sangria (2 mm)",
+    "zh_CN": "添加出血（2 毫米）",
+    "ja": "塗り足しを追加 (2 mm)"
+  },
+  "Spot White": {
+    "it": "Bianco spot",
+    "en": "Spot white",
+    "es": "Blanco directo",
+    "de": "Sonderfarbe Weiß",
+    "fr": "Blanc direct",
+    "pt": "Branco especial",
+    "zh_CN": "专色白",
+    "ja": "特色白"
+  },
+  "White Gap": {
+    "it": "Spazio bianco",
+    "en": "White gap",
+    "es": "Separación blanca",
+    "de": "Weißraum",
+    "fr": "Espace blanc",
+    "pt": "Espaço branco",
+    "zh_CN": "白色间隙",
+    "ja": "白い間隔"
+  },
+  "Image FIT": {
+    "it": "Adattamento immagini",
+    "en": "Image fit",
+    "es": "Ajuste de imagen",
+    "de": "Bildanpassung",
+    "fr": "Ajustement de l’image",
+    "pt": "Ajuste da imagem",
+    "zh_CN": "图像适配",
+    "ja": "画像のフィット"
+  },
+  "Fit To Area": {
+    "it": "Adatta all’area",
+    "en": "Fit to area",
+    "es": "Ajustar al área",
+    "de": "An Bereich anpassen",
+    "fr": "Adapter à la zone",
+    "pt": "Ajustar à área",
+    "zh_CN": "适合区域",
+    "ja": "領域に合わせる"
+  },
+  "Fit Whole Area": {
+    "it": "Riempi l’intera area",
+    "en": "Fill entire area",
+    "es": "Rellenar toda el área",
+    "de": "Gesamten Bereich füllen",
+    "fr": "Remplir toute la zone",
+    "pt": "Preencher toda a área",
+    "zh_CN": "填满整个区域",
+    "ja": "領域全体を埋める"
+  },
+  "Original Size": {
+    "it": "Dimensione originale",
+    "en": "Original size",
+    "es": "Tamaño original",
+    "de": "Originalgröße",
+    "fr": "Taille d’origine",
+    "pt": "Tamanho original",
+    "zh_CN": "原始尺寸",
+    "ja": "元のサイズ"
+  },
+  "Keep Orientation": {
+    "it": "Mantieni orientamento",
+    "en": "Keep orientation",
+    "es": "Mantener orientación",
+    "de": "Ausrichtung beibehalten",
+    "fr": "Conserver l’orientation",
+    "pt": "Manter orientação",
+    "zh_CN": "保持方向",
+    "ja": "向きを維持"
+  },
+  "insertion order": {
+    "it": "Ordine di inserimento",
+    "en": "Insertion order",
+    "es": "Orden de inserción",
+    "de": "Einfügereihenfolge",
+    "fr": "Ordre d’insertion",
+    "pt": "Ordem de inserção",
+    "zh_CN": "插入顺序",
+    "ja": "挿入順"
+  },
+  "Row/Col": {
+    "it": "Riga/colonna",
+    "en": "Row/column",
+    "es": "Fila/columna",
+    "de": "Zeile/Spalte",
+    "fr": "Ligne/colonne",
+    "pt": "Linha/coluna",
+    "zh_CN": "行/列",
+    "ja": "行/列"
+  },
+  "Cut Mark": {
+    "it": "Marche di taglio",
+    "en": "Cut marks",
+    "es": "Marcas de corte",
+    "de": "Schneidemarken",
+    "fr": "Repères de coupe",
+    "pt": "Marcas de corte",
+    "zh_CN": "裁切标记",
+    "ja": "カットマーク"
+  },
+  "Size (cm)": {
+    "it": "Misura (cm)",
+    "en": "Size (cm)",
+    "es": "Tamaño (cm)",
+    "de": "Größe (cm)",
+    "fr": "Taille (cm)",
+    "pt": "Tamanho (cm)",
+    "zh_CN": "尺寸（厘米）",
+    "ja": "サイズ（cm）"
+  },
+  "To Image": {
+    "it": "Sull’immagine",
+    "en": "To image",
+    "es": "En la imagen",
+    "de": "Am Bild",
+    "fr": "Sur l’image",
+    "pt": "Na imagem",
+    "zh_CN": "按图像边缘",
+    "ja": "画像に合わせる"
+  },
+  "Gera Mark": {
+    "it": "Marca Gera",
+    "en": "Gera mark",
+    "es": "Marca Gera",
+    "de": "Gera-Marke",
+    "fr": "Repère Gera",
+    "pt": "Marca Gera",
+    "zh_CN": "Gera 标记",
+    "ja": "Gera マーク"
+  },
+  "Add To Margin": {
+    "it": "Aggiungi al margine",
+    "en": "Add to margin",
+    "es": "Añadir al margen",
+    "de": "Zum Rand hinzufügen",
+    "fr": "Ajouter à la marge",
+    "pt": "Adicionar à margem",
+    "zh_CN": "加到边距",
+    "ja": "余白に追加"
+  },
+  "CMYK Marks": {
+    "it": "Marche CMYK",
+    "en": "CMYK marks",
+    "es": "Marcas CMYK",
+    "de": "CMYK-Marken",
+    "fr": "Repères CMJN",
+    "pt": "Marcas CMYK",
+    "zh_CN": "CMYK 标记",
+    "ja": "CMYK マーク"
+  },
+  "Cut Contour": {
+    "it": "Contorno di taglio",
+    "en": "Cut contour",
+    "es": "Contorno de corte",
+    "de": "Schnittkontur",
+    "fr": "Contour de découpe",
+    "pt": "Contorno de corte",
+    "zh_CN": "裁切轮廓",
+    "ja": "カット輪郭"
+  },
+  "Write position": {
+    "it": "Scrivi posizioni",
+    "en": "Print positions",
+    "es": "Imprimir posiciones",
+    "de": "Positionen ausgeben",
+    "fr": "Imprimer les positions",
+    "pt": "Imprimir posições",
+    "zh_CN": "打印位置",
+    "ja": "位置を印刷"
+  },
+  "Barcode XLA…": {
+    "it": "Barcode XLA…",
+    "en": "XLA barcode…",
+    "es": "Código XLA…",
+    "de": "XLA-Barcode…",
+    "fr": "Code-barres XLA…",
+    "pt": "Código XLA…",
+    "zh_CN": "XLA 条码…",
+    "ja": "XLA バーコード…"
+  },
+  "Index Print": {
+    "it": "Stampa indice",
+    "en": "Index print",
+    "es": "Imprimir índice",
+    "de": "Indexdruck",
+    "fr": "Impression de l’index",
+    "pt": "Impressão de índice",
+    "zh_CN": "打印索引",
+    "ja": "インデックス印刷"
+  },
+  "Order ID": {
+    "it": "ID ordine",
+    "en": "Order ID",
+    "es": "ID de pedido",
+    "de": "Auftrags-ID",
+    "fr": "ID de commande",
+    "pt": "ID do pedido",
+    "zh_CN": "订单编号",
+    "ja": "注文 ID"
+  },
+  "Omit last mark": {
+    "it": "Ometti ultima marca",
+    "en": "Omit last mark",
+    "es": "Omitir última marca",
+    "de": "Letzte Marke auslassen",
+    "fr": "Omettre le dernier repère",
+    "pt": "Omitir última marca",
+    "zh_CN": "省略末尾标记",
+    "ja": "最後のマークを省略"
+  },
+  "Multiple copies special settings": {
+    "it": "Impostazioni copie speciali",
+    "en": "Special copy settings",
+    "es": "Ajustes especiales de copias",
+    "de": "Besondere Kopiereinstellungen",
+    "fr": "Réglages spéciaux des copies",
+    "pt": "Ajustes especiais de cópias",
+    "zh_CN": "多份特殊设置",
+    "ja": "複数部の特別設定"
+  },
+  "Multiple copies Enabled": {
+    "it": "Abilita copie speciali",
+    "en": "Enable special copies",
+    "es": "Activar copias especiales",
+    "de": "Besondere Kopien aktivieren",
+    "fr": "Activer les copies spéciales",
+    "pt": "Ativar cópias especiais",
+    "zh_CN": "启用特殊份数",
+    "ja": "特別コピーを有効化"
+  },
+  "Close Order": {
+    "it": "Chiudi ordine",
+    "en": "Close order",
+    "es": "Cerrar pedido",
+    "de": "Auftrag abschließen",
+    "fr": "Clôturer la commande",
+    "pt": "Fechar pedido",
+    "zh_CN": "关闭订单",
+    "ja": "注文を終了"
+  },
+  "Hot Folder": {
+    "it": "Cartella automatica",
+    "en": "Hot Folder",
+    "es": "Carpeta activa",
+    "de": "Hotfolder",
+    "fr": "Dossier surveillé",
+    "pt": "Pasta monitorada",
+    "zh_CN": "监控文件夹",
+    "ja": "監視フォルダー"
+  },
+  "Enabled Hot Folder": {
+    "it": "Abilita cartella automatica",
+    "en": "Enable Hot Folder",
+    "es": "Activar carpeta activa",
+    "de": "Hotfolder aktivieren",
+    "fr": "Activer le dossier surveillé",
+    "pt": "Ativar pasta monitorada",
+    "zh_CN": "启用监控文件夹",
+    "ja": "監視フォルダーを有効化"
+  },
+  "Settings…": {
+    "it": "Impostazioni…",
+    "en": "Settings…",
+    "es": "Ajustes…",
+    "de": "Einstellungen…",
+    "fr": "Paramètres…",
+    "pt": "Configurações…",
+    "zh_CN": "设置…",
+    "ja": "設定…"
+  },
+  "Run now!": {
+    "it": "Avvia ora",
+    "en": "Run now",
+    "es": "Ejecutar ahora",
+    "de": "Jetzt starten",
+    "fr": "Lancer maintenant",
+    "pt": "Executar agora",
+    "zh_CN": "立即运行",
+    "ja": "今すぐ実行"
+  },
+  "Autostart": {
+    "it": "Avvio automatico",
+    "en": "Autostart",
+    "es": "Inicio automático",
+    "de": "Autostart",
+    "fr": "Démarrage automatique",
+    "pt": "Início automático",
+    "zh_CN": "自动启动",
+    "ja": "自動起動"
+  },
+  "Auto preview": {
+    "it": "Anteprima automatica",
+    "en": "Automatic preview",
+    "es": "Vista previa automática",
+    "de": "Automatische Vorschau",
+    "fr": "Aperçu automatique",
+    "pt": "Prévia automática",
+    "zh_CN": "自动预览",
+    "ja": "自動プレビュー"
+  },
+  "Rapporto": {
+    "it": "Rapporto",
+    "en": "Report",
+    "es": "Informe",
+    "de": "Bericht",
+    "fr": "Rapport",
+    "pt": "Relatório",
+    "zh_CN": "报告",
+    "ja": "レポート"
+  },
+  "Immagini del lavoro": {
+    "it": "Immagini del lavoro",
+    "en": "Job images",
+    "es": "Imágenes del trabajo",
+    "de": "Auftragsbilder",
+    "fr": "Images du travail",
+    "pt": "Imagens do trabalho",
+    "zh_CN": "作业图像",
+    "ja": "ジョブ画像"
+  },
+  "Nessuna pagina": {
+    "it": "Nessuna pagina",
+    "en": "No page",
+    "es": "Sin páginas",
+    "de": "Keine Seite",
+    "fr": "Aucune page",
+    "pt": "Sem páginas",
+    "zh_CN": "无页面",
+    "ja": "ページなし"
+  },
+  "%1 soggetti · %2 copie": {
+    "it": "%1 soggetti · %2 copie",
+    "en": "%1 items · %2 copies",
+    "es": "%1 elementos · %2 copias",
+    "de": "%1 Motive · %2 Kopien",
+    "fr": "%1 sujets · %2 copies",
+    "pt": "%1 itens · %2 cópias",
+    "zh_CN": "%1 个对象 · %2 份",
+    "ja": "%1 項目 · %2 部"
+  },
+  "%1 × %2 mm · %3 righe · %4 copie": {
+    "it": "%1 × %2 mm · %3 righe · %4 copie",
+    "en": "%1 × %2 mm · %3 rows · %4 copies",
+    "es": "%1 × %2 mm · %3 filas · %4 copias",
+    "de": "%1 × %2 mm · %3 Zeilen · %4 Kopien",
+    "fr": "%1 × %2 mm · %3 lignes · %4 copies",
+    "pt": "%1 × %2 mm · %3 linhas · %4 cópias",
+    "zh_CN": "%1 × %2 毫米 · %3 行 · %4 份",
+    "ja": "%1 × %2 mm · %3 行 · %4 部"
+  },
+  "%1 pagine impaginate.": {
+    "it": "%1 pagine impaginate.",
+    "en": "%1 pages laid out.",
+    "es": "%1 páginas maquetadas.",
+    "de": "%1 Seiten angeordnet.",
+    "fr": "%1 pages mises en page.",
+    "pt": "%1 páginas montadas.",
+    "zh_CN": "已排版 %1 页。",
+    "ja": "%1 ページを配置しました。"
+  },
+  "Preferenze output…": {
+    "it": "Preferenze output…",
+    "en": "Output preferences…",
+    "es": "Preferencias de salida…",
+    "de": "Ausgabeeinstellungen…",
+    "fr": "Préférences de sortie…",
+    "pt": "Preferências de saída…",
+    "zh_CN": "输出首选项…",
+    "ja": "出力設定…"
+  },
+  "Impostazioni assistente": {
+    "it": "Impostazioni assistente",
+    "en": "Assistant settings",
+    "es": "Ajustes del asistente",
+    "de": "Assistenteneinstellungen",
+    "fr": "Paramètres de l’assistant",
+    "pt": "Configurações do assistente",
+    "zh_CN": "助手设置",
+    "ja": "アシスタント設定"
+  },
+  "Assistente IA": {
+    "it": "Assistente IA",
+    "en": "AI assistant",
+    "es": "Asistente IA",
+    "de": "KI-Assistent",
+    "fr": "Assistant IA",
+    "pt": "Assistente IA",
+    "zh_CN": "AI 助手",
+    "ja": "AI アシスタント"
+  },
+  "Presentazione": {
+    "it": "Presentazione",
+    "en": "Tour",
+    "es": "Presentación",
+    "de": "Rundgang",
+    "fr": "Présentation",
+    "pt": "Apresentação",
+    "zh_CN": "导览",
+    "ja": "ツアー"
+  },
+  "Apri la chat": {
+    "it": "Apri la chat",
+    "en": "Open chat",
+    "es": "Abrir el chat",
+    "de": "Chat öffnen",
+    "fr": "Ouvrir le chat",
+    "pt": "Abrir conversa",
+    "zh_CN": "打开对话",
+    "ja": "チャットを開く"
+  },
+  "Ripeti presentazione": {
+    "it": "Ripeti presentazione",
+    "en": "Replay tour",
+    "es": "Repetir presentación",
+    "de": "Rundgang wiederholen",
+    "fr": "Rejouer la présentation",
+    "pt": "Repetir apresentação",
+    "zh_CN": "重播导览",
+    "ja": "ツアーを再生"
+  },
+  "Funzionalità": {
+    "it": "Funzionalità",
+    "en": "Features",
+    "es": "Funciones",
+    "de": "Funktionen",
+    "fr": "Fonctionnalités",
+    "pt": "Funcionalidades",
+    "zh_CN": "功能",
+    "ja": "機能"
+  },
+  "Nuova chat": {
+    "it": "Nuova chat",
+    "en": "New chat",
+    "es": "Nuevo chat",
+    "de": "Neuer Chat",
+    "fr": "Nouveau chat",
+    "pt": "Nova conversa",
+    "zh_CN": "新对话",
+    "ja": "新しいチャット"
+  },
+  "Scrivi una domanda su CutManager…": {
+    "it": "Scrivi una domanda su CutManager…",
+    "en": "Ask about CutManager…",
+    "es": "Pregunta sobre CutManager…",
+    "de": "Frage zu CutManager…",
+    "fr": "Pose une question sur CutManager…",
+    "pt": "Pergunte sobre CutManager…",
+    "zh_CN": "询问 CutManager…",
+    "ja": "CutManager について質問…"
+  },
+  "Segnala problema": {
+    "it": "Segnala problema",
+    "en": "Report a problem",
+    "es": "Informar de un problema",
+    "de": "Problem melden",
+    "fr": "Signaler un problème",
+    "pt": "Relatar um problema",
+    "zh_CN": "报告问题",
+    "ja": "問題を報告"
+  },
+  "Mostra la testa robot": {
+    "it": "Mostra la testa robot",
+    "en": "Show the robot",
+    "es": "Mostrar el robot",
+    "de": "Roboter anzeigen",
+    "fr": "Afficher le robot",
+    "pt": "Mostrar o robô",
+    "zh_CN": "显示机器人",
+    "ja": "ロボットを表示"
+  },
+  "Leggi le risposte ad alta voce": {
+    "it": "Leggi le risposte ad alta voce",
+    "en": "Read replies aloud",
+    "es": "Leer respuestas en voz alta",
+    "de": "Antworten vorlesen",
+    "fr": "Lire les réponses à voix haute",
+    "pt": "Ler respostas em voz alta",
+    "zh_CN": "朗读回复",
+    "ja": "回答を読み上げる"
+  },
+  "Usa il codice condiviso di DevStudio": {
+    "it": "Usa il codice condiviso di DevStudio",
+    "en": "Use the shared DevStudio code",
+    "es": "Usar el código compartido de DevStudio",
+    "de": "Gemeinsamen DevStudio-Code nutzen",
+    "fr": "Utiliser le code partagé de DevStudio",
+    "pt": "Usar o código compartilhado da DevStudio",
+    "zh_CN": "使用共享 DevStudio 代码",
+    "ja": "DevStudio の共有コードを使う"
+  },
+  "Puoi usare il codice di accesso di DevStudio 8i.": {
+    "it": "Puoi usare il codice di accesso di DevStudio 8i.",
+    "en": "You can use your DevStudio 8i access code.",
+    "es": "Puedes usar tu código de acceso de DevStudio 8i.",
+    "de": "Du kannst deinen DevStudio-8i-Zugangscode verwenden.",
+    "fr": "Tu peux utiliser ton code d’accès DevStudio 8i.",
+    "pt": "Você pode usar seu código de acesso do DevStudio 8i.",
+    "zh_CN": "可以使用 DevStudio 8i 访问码。",
+    "ja": "DevStudio 8i のアクセスコードを使用できます。"
+  },
+  "Configura il codice di accesso DevStudio prima di inviare una domanda.": {
+    "it": "Configura il codice di accesso DevStudio prima di inviare una domanda.",
+    "en": "Set your DevStudio access code before sending a question.",
+    "es": "Configura tu código DevStudio antes de enviar una pregunta.",
+    "de": "Richte vor dem Senden deinen DevStudio-Zugangscode ein.",
+    "fr": "Configure ton code DevStudio avant d’envoyer une question.",
+    "pt": "Configure seu código DevStudio antes de enviar uma pergunta.",
+    "zh_CN": "发送问题前，请设置 DevStudio 访问码。",
+    "ja": "質問を送る前に DevStudio のアクセスコードを設定してください。"
+  },
+  "Servizio DevStudio attivo.": {
+    "it": "Servizio DevStudio attivo.",
+    "en": "DevStudio service is active.",
+    "es": "Servicio DevStudio activo.",
+    "de": "DevStudio-Dienst ist aktiv.",
+    "fr": "Service DevStudio actif.",
+    "pt": "Serviço DevStudio ativo.",
+    "zh_CN": "DevStudio 服务已启用。",
+    "ja": "DevStudio サービスは有効です。"
+  },
+  "Servizio DevStudio non disponibile (%1).": {
+    "it": "Servizio DevStudio non disponibile (%1).",
+    "en": "DevStudio service unavailable (%1).",
+    "es": "Servicio DevStudio no disponible (%1).",
+    "de": "DevStudio-Dienst nicht verfügbar (%1).",
+    "fr": "Service DevStudio indisponible (%1).",
+    "pt": "Serviço DevStudio indisponível (%1).",
+    "zh_CN": "DevStudio 服务不可用（%1）。",
+    "ja": "DevStudio サービスを利用できません (%1)。"
+  },
+  "Invia all’assistenza": {
+    "it": "Invia all’assistenza",
+    "en": "Send to support",
+    "es": "Enviar a soporte",
+    "de": "An Support senden",
+    "fr": "Envoyer à l’assistance",
+    "pt": "Enviar ao suporte",
+    "zh_CN": "发送给技术支持",
+    "ja": "サポートへ送信"
+  },
+  "Avanti": {
+    "it": "Avanti",
+    "en": "Next",
+    "es": "Siguiente",
+    "de": "Weiter",
+    "fr": "Suivant",
+    "pt": "Avançar",
+    "zh_CN": "下一步",
+    "ja": "次へ"
+  },
+  "Indietro": {
+    "it": "Indietro",
+    "en": "Back",
+    "es": "Atrás",
+    "de": "Zurück",
+    "fr": "Précédent",
+    "pt": "Voltar",
+    "zh_CN": "上一步",
+    "ja": "戻る"
+  },
+  "Apri sorgenti": {
+    "it": "Apri sorgenti",
+    "en": "Open source files",
+    "es": "Abrir archivos fuente",
+    "de": "Quelldateien öffnen",
+    "fr": "Ouvrir les sources",
+    "pt": "Abrir arquivos de origem",
+    "zh_CN": "打开源文件",
+    "ja": "元ファイルを開く"
+  },
+  "Apri immagini e PDF oppure trascinali nella finestra.": {
+    "it": "Apri immagini e PDF oppure trascinali nella finestra.",
+    "en": "Open images and PDFs or drag them into the window.",
+    "es": "Abre imágenes y PDF o arrástralos a la ventana.",
+    "de": "Öffne Bilder und PDFs oder ziehe sie in das Fenster.",
+    "fr": "Ouvre les images et PDF ou glisse-les dans la fenêtre.",
+    "pt": "Abra imagens e PDFs ou arraste-os para a janela.",
+    "zh_CN": "打开图像和 PDF，或将文件拖入窗口。",
+    "ja": "画像や PDF を開くか、ウィンドウにドラッグします。"
+  },
+  "Apri file per iniziare.": {
+    "it": "Apri file per iniziare.",
+    "en": "Open files to start.",
+    "es": "Abre archivos para comenzar.",
+    "de": "Öffne Dateien, um zu starten.",
+    "fr": "Ouvre des fichiers pour commencer.",
+    "pt": "Abra arquivos para começar.",
+    "zh_CN": "请打开文件以开始。",
+    "ja": "ファイルを開いて開始してください。"
+  },
+  "Apri lavoro…": {
+    "it": "Apri lavoro…",
+    "en": "Open job…",
+    "es": "Abrir trabajo…",
+    "de": "Auftrag öffnen…",
+    "fr": "Ouvrir le travail…",
+    "pt": "Abrir trabalho…",
+    "zh_CN": "打开作业…",
+    "ja": "ジョブを開く…"
+  },
+  "Salva lavoro…": {
+    "it": "Salva lavoro…",
+    "en": "Save job…",
+    "es": "Guardar trabajo…",
+    "de": "Auftrag speichern…",
+    "fr": "Enregistrer le travail…",
+    "pt": "Salvar trabalho…",
+    "zh_CN": "保存作业…",
+    "ja": "ジョブを保存…"
+  },
+  "Esporta…": {
+    "it": "Esporta…",
+    "en": "Export…",
+    "es": "Exportar…",
+    "de": "Exportieren…",
+    "fr": "Exporter…",
+    "pt": "Exportar…",
+    "zh_CN": "导出…",
+    "ja": "書き出し…"
+  },
+  "Ruota selezione": {
+    "it": "Ruota selezione",
+    "en": "Rotate selection",
+    "es": "Girar selección",
+    "de": "Auswahl drehen",
+    "fr": "Faire pivoter la sélection",
+    "pt": "Girar seleção",
+    "zh_CN": "旋转所选项",
+    "ja": "選択項目を回転"
+  },
+  "Ripristina impostazioni": {
+    "it": "Ripristina impostazioni",
+    "en": "Reset settings",
+    "es": "Restablecer ajustes",
+    "de": "Einstellungen zurücksetzen",
+    "fr": "Réinitialiser les paramètres",
+    "pt": "Restaurar configurações",
+    "zh_CN": "重置设置",
+    "ja": "設定をリセット"
+  },
+  "Rapporto montaggio": {
+    "it": "Rapporto montaggio",
+    "en": "Layout report",
+    "es": "Informe de montaje",
+    "de": "Layoutbericht",
+    "fr": "Rapport de mise en page",
+    "pt": "Relatório de montagem",
+    "zh_CN": "排版报告",
+    "ja": "レイアウトレポート"
+  },
+  "Hot Folder Settings": {
+    "it": "Impostazioni cartella automatica",
+    "en": "Hot Folder Settings",
+    "es": "Ajustes de carpeta activa",
+    "de": "Hotfolder-Einstellungen",
+    "fr": "Paramètres du dossier surveillé",
+    "pt": "Configurações da pasta monitorada",
+    "zh_CN": "监控文件夹设置",
+    "ja": "監視フォルダーの設定"
+  },
+  "Esporta il lavoro dopo l’importazione": {
+    "it": "Esporta il lavoro dopo l’importazione",
+    "en": "Export the job after import",
+    "es": "Exportar el trabajo después de importar",
+    "de": "Auftrag nach dem Import exportieren",
+    "fr": "Exporter le travail après importation",
+    "pt": "Exportar o trabalho após a importação",
+    "zh_CN": "导入后导出作业",
+    "ja": "読み込み後にジョブを書き出す"
+  },
+  "Formato automatico": {
+    "it": "Formato automatico",
+    "en": "Automatic format",
+    "es": "Formato automático",
+    "de": "Automatisches Format",
+    "fr": "Format automatique",
+    "pt": "Formato automático",
+    "zh_CN": "自动格式",
+    "ja": "自動形式"
+  },
+  "Dopo inattività (s)": {
+    "it": "Dopo inattività (s)",
+    "en": "After idle time (s)",
+    "es": "Tras inactividad (s)",
+    "de": "Nach Leerlauf (s)",
+    "fr": "Après inactivité (s)",
+    "pt": "Após inatividade (s)",
+    "zh_CN": "空闲后（秒）",
+    "ja": "操作なしの時間（秒）"
+  },
+  "Dopo aver ricevuto file": {
+    "it": "Dopo aver ricevuto file",
+    "en": "After receiving files",
+    "es": "Después de recibir archivos",
+    "de": "Nach Dateieingang",
+    "fr": "Après réception des fichiers",
+    "pt": "Após receber arquivos",
+    "zh_CN": "收到文件后",
+    "ja": "ファイル受信後"
+  },
+  "Check Sub Folder": {
+    "it": "Includi sottocartelle",
+    "en": "Include subfolders",
+    "es": "Incluir subcarpetas",
+    "de": "Unterordner einbeziehen",
+    "fr": "Inclure les sous-dossiers",
+    "pt": "Incluir subpastas",
+    "zh_CN": "包括子文件夹",
+    "ja": "サブフォルダーを含める"
+  },
+  "Lettura file…": {
+    "it": "Lettura file…",
+    "en": "Reading files…",
+    "es": "Leyendo archivos…",
+    "de": "Dateien werden gelesen…",
+    "fr": "Lecture des fichiers…",
+    "pt": "Lendo arquivos…",
+    "zh_CN": "正在读取文件…",
+    "ja": "ファイルを読み込み中…"
+  },
+  "Calcolo impaginazione…": {
+    "it": "Calcolo impaginazione…",
+    "en": "Calculating layout…",
+    "es": "Calculando la maquetación…",
+    "de": "Layout wird berechnet…",
+    "fr": "Calcul de la mise en page…",
+    "pt": "Calculando a montagem…",
+    "zh_CN": "正在计算排版…",
+    "ja": "レイアウトを計算中…"
+  },
+  "Esportazione in corso…": {
+    "it": "Esportazione in corso…",
+    "en": "Exporting…",
+    "es": "Exportando…",
+    "de": "Export läuft…",
+    "fr": "Exportation…",
+    "pt": "Exportando…",
+    "zh_CN": "正在导出…",
+    "ja": "書き出し中…"
+  },
+  "Alcuni file non sono stati aperti": {
+    "it": "Alcuni file non sono stati aperti",
+    "en": "Some files could not be opened",
+    "es": "No se pudieron abrir algunos archivos",
+    "de": "Einige Dateien konnten nicht geöffnet werden",
+    "fr": "Certains fichiers n’ont pas pu être ouverts",
+    "pt": "Não foi possível abrir alguns arquivos",
+    "zh_CN": "部分文件无法打开",
+    "ja": "一部のファイルを開けませんでした"
+  },
+  "Aggiungi almeno un’immagine.": {
+    "it": "Aggiungi almeno un’immagine.",
+    "en": "Add at least one image.",
+    "es": "Añade al menos una imagen.",
+    "de": "Füge mindestens ein Bild hinzu.",
+    "fr": "Ajoute au moins une image.",
+    "pt": "Adicione pelo menos uma imagem.",
+    "zh_CN": "请至少添加一张图像。",
+    "ja": "画像を1つ以上追加してください。"
+  },
+  "Put file name label": {
+    "it": "Mostra il nome del file",
+    "en": "Show file name label",
+    "es": "Mostrar el nombre del archivo",
+    "de": "Dateinamen anzeigen",
+    "fr": "Afficher le nom du fichier",
+    "pt": "Mostrar nome do arquivo",
+    "zh_CN": "显示文件名",
+    "ja": "ファイル名を表示"
+  },
+  "Font Height (cm)": {
+    "it": "Altezza carattere (cm)",
+    "en": "Font height (cm)",
+    "es": "Altura de fuente (cm)",
+    "de": "Schrifthöhe (cm)",
+    "fr": "Hauteur du texte (cm)",
+    "pt": "Altura da fonte (cm)",
+    "zh_CN": "字体高度（厘米）",
+    "ja": "文字の高さ（cm）"
+  },
+  "Put the name outside the image": {
+    "it": "Nome fuori dall’immagine",
+    "en": "Name outside the image",
+    "es": "Nombre fuera de la imagen",
+    "de": "Name außerhalb des Bildes",
+    "fr": "Nom hors de l’image",
+    "pt": "Nome fora da imagem",
+    "zh_CN": "名称放在图像外",
+    "ja": "名前を画像の外に配置"
+  },
+  "Put over Fotoba Cutmark": {
+    "it": "Metti sopra le marche Fotoba",
+    "en": "Place over Fotoba marks",
+    "es": "Colocar sobre las marcas Fotoba",
+    "de": "Über Fotoba-Marken platzieren",
+    "fr": "Placer sur les repères Fotoba",
+    "pt": "Colocar sobre marcas Fotoba",
+    "zh_CN": "放在 Fotoba 标记上",
+    "ja": "Fotoba マーク上に配置"
+  },
+  "Put in the leftover line": {
+    "it": "Metti nello spazio residuo",
+    "en": "Place in remaining space",
+    "es": "Colocar en el espacio restante",
+    "de": "Im verbleibenden Bereich platzieren",
+    "fr": "Placer dans l’espace restant",
+    "pt": "Colocar no espaço restante",
+    "zh_CN": "放入剩余空间",
+    "ja": "余った領域に配置"
+  },
+  "Maximum width (cm)": {
+    "it": "Larghezza massima (cm)",
+    "en": "Maximum width (cm)",
+    "es": "Anchura máxima (cm)",
+    "de": "Maximale Breite (cm)",
+    "fr": "Largeur maximale (cm)",
+    "pt": "Largura máxima (cm)",
+    "zh_CN": "最大宽度（厘米）",
+    "ja": "最大幅（cm）"
+  },
+  "Order ID on file name": {
+    "it": "ID ordine nel nome file",
+    "en": "Order ID in file name",
+    "es": "ID de pedido en el nombre",
+    "de": "Auftrags-ID im Dateinamen",
+    "fr": "ID de commande dans le nom",
+    "pt": "ID do pedido no nome",
+    "zh_CN": "文件名包含订单编号",
+    "ja": "ファイル名に注文 ID を付ける"
+  },
+  "Suffix": {
+    "it": "Suffisso",
+    "en": "Suffix",
+    "es": "Sufijo",
+    "de": "Suffix",
+    "fr": "Suffixe",
+    "pt": "Sufixo",
+    "zh_CN": "后缀",
+    "ja": "接尾辞"
+  },
+  "Genera barcode XLA": {
+    "it": "Genera barcode XLA",
+    "en": "Generate XLA barcode",
+    "es": "Generar código XLA",
+    "de": "XLA-Barcode erzeugen",
+    "fr": "Générer le code-barres XLA",
+    "pt": "Gerar código XLA",
+    "zh_CN": "生成 XLA 条码",
+    "ja": "XLA バーコードを生成"
+  },
+  "Cache PNG (opzionale)": {
+    "it": "Cache PNG (opzionale)",
+    "en": "PNG cache (optional)",
+    "es": "Caché PNG (opcional)",
+    "de": "PNG-Cache (optional)",
+    "fr": "Cache PNG (facultatif)",
+    "pt": "Cache PNG (opcional)",
+    "zh_CN": "PNG 缓存（可选）",
+    "ja": "PNG キャッシュ（任意）"
+  },
+  "URL alternativo (opzionale)": {
+    "it": "URL alternativo (opzionale)",
+    "en": "Alternate URL (optional)",
+    "es": "URL alternativa (opcional)",
+    "de": "Alternative URL (optional)",
+    "fr": "URL alternative (facultative)",
+    "pt": "URL alternativa (opcional)",
+    "zh_CN": "备用网址（可选）",
+    "ja": "代替 URL（任意）"
+  },
+  "Risoluzione TIFF (dpi)": {
+    "it": "Risoluzione TIFF (dpi)",
+    "en": "TIFF resolution (dpi)",
+    "es": "Resolución TIFF (dpi)",
+    "de": "TIFF-Auflösung (dpi)",
+    "fr": "Résolution TIFF (dpi)",
+    "pt": "Resolução TIFF (dpi)",
+    "zh_CN": "TIFF 分辨率（dpi）",
+    "ja": "TIFF 解像度（dpi）"
+  },
+  "Spessore bordo (mm)": {
+    "it": "Spessore bordo (mm)",
+    "en": "Border thickness (mm)",
+    "es": "Grosor del borde (mm)",
+    "de": "Randstärke (mm)",
+    "fr": "Épaisseur de la bordure (mm)",
+    "pt": "Espessura da borda (mm)",
+    "zh_CN": "边框厚度（毫米）",
+    "ja": "枠の太さ（mm）"
+  },
+  "%1 non disponibili": {
+    "it": "%1 non disponibili",
+    "en": "%1 unavailable",
+    "es": "%1 no disponibles",
+    "de": "%1 nicht verfügbar",
+    "fr": "%1 indisponibles",
+    "pt": "%1 indisponíveis",
+    "zh_CN": "%1 个不可用",
+    "ja": "%1 件利用不可"
+  },
+  "Righe corte: dentini parziali": {
+    "it": "Righe corte: dentini parziali",
+    "en": "Short rows: partial notches",
+    "es": "Filas cortas: muescas parciales",
+    "de": "Kurze Zeilen: unvollständige Kerben",
+    "fr": "Lignes courtes : encoches partielles",
+    "pt": "Linhas curtas: entalhes parciais",
+    "zh_CN": "行太短：缺口不完整",
+    "ja": "短い行：切り欠きが一部欠落"
+  },
+  "Cosa viene inviato?": {
+    "it": "Cosa viene inviato?",
+    "en": "What is sent?",
+    "es": "¿Qué se envía?",
+    "de": "Was wird gesendet?",
+    "fr": "Qu’est-ce qui est envoyé ?",
+    "pt": "O que é enviado?",
+    "zh_CN": "会发送什么？",
+    "ja": "何が送信されますか？"
+  },
+  "Rimuovi": {
+    "it": "Rimuovi",
+    "en": "Remove",
+    "es": "Quitar",
+    "de": "Entfernen",
+    "fr": "Supprimer",
+    "pt": "Remover",
+    "zh_CN": "移除",
+    "ja": "削除"
+  },
+  "Duplica": {
+    "it": "Duplica",
+    "en": "Duplicate",
+    "es": "Duplicar",
+    "de": "Duplizieren",
+    "fr": "Dupliquer",
+    "pt": "Duplicar",
+    "zh_CN": "复制",
+    "ja": "複製"
+  },
+  "Adatta": {
+    "it": "Adatta",
+    "en": "Fit",
+    "es": "Ajustar",
+    "de": "Einpassen",
+    "fr": "Ajuster",
+    "pt": "Ajustar",
+    "zh_CN": "适配",
+    "ja": "フィット"
+  },
+  "Ruota": {
+    "it": "Ruota",
+    "en": "Rotate",
+    "es": "Girar",
+    "de": "Drehen",
+    "fr": "Pivoter",
+    "pt": "Girar",
+    "zh_CN": "旋转",
+    "ja": "回転"
+  },
+  "0 immagini": {
+    "it": "0 immagini",
+    "en": "0 images",
+    "es": "0 imágenes",
+    "de": "0 Bilder",
+    "fr": "0 image",
+    "pt": "0 imagens",
+    "zh_CN": "0 张图像",
+    "ja": "画像 0 件"
+  },
+  "Hot folder disattivata.": {
+    "it": "Hot folder disattivata.",
+    "en": "Hot folder disabled.",
+    "es": "Carpeta activa desactivada.",
+    "de": "Hotfolder deaktiviert.",
+    "fr": "Dossier surveillé désactivé.",
+    "pt": "Pasta monitorada desativada.",
+    "zh_CN": "监控文件夹已停用。",
+    "ja": "監視フォルダーを無効にしました。"
+  }
+}

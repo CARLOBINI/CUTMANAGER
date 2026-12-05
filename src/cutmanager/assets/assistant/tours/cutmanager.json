@@ -1,0 +1,208 @@
+[
+  {
+    "id": "presentazione",
+    "ordine": 0,
+    "completa": true,
+    "titolo": {
+      "it": "Presentazione completa",
+      "en": "Full tour",
+      "es": "Presentación completa",
+      "de": "Vollständiger Rundgang",
+      "fr": "Présentation complète",
+      "pt": "Apresentação completa",
+      "zh_CN": "完整导览",
+      "ja": "全体ツアー"
+    },
+    "include": [
+      "immagini",
+      "xla",
+      "export",
+      "hotfolder",
+      "assistente"
+    ]
+  },
+  {
+    "id": "immagini",
+    "ordine": 1,
+    "titolo": {
+      "it": "Immagini e montaggio",
+      "en": "Images and layout",
+      "es": "Imágenes y maquetación",
+      "de": "Bilder und Layout",
+      "fr": "Images et mise en page",
+      "pt": "Imagens e montagem",
+      "zh_CN": "图像与排版",
+      "ja": "画像とレイアウト"
+    },
+    "passi": [
+      {
+        "zona": "open",
+        "testo": {
+          "it": "Apri immagini e PDF da qui o trascinali nella finestra.",
+          "en": "Open images and PDFs here or drag them into the window.",
+          "es": "Abre imágenes y PDF aquí o arrástralos a la ventana.",
+          "de": "Öffne hier Bilder und PDFs oder ziehe sie ins Fenster.",
+          "fr": "Ouvre les images et PDF ici ou fais-les glisser dans la fenêtre.",
+          "pt": "Abra imagens e PDFs aqui ou arraste-os para a janela.",
+          "zh_CN": "在这里打开图像和 PDF，也可直接拖入窗口。",
+          "ja": "ここで画像やPDFを開くか、ウィンドウにドラッグします。"
+        }
+      },
+      {
+        "zona": "sidebar",
+        "testo": {
+          "it": "Imposta area, margini, formato e adattamento nella spalla sinistra.",
+          "en": "Set the work area, margins, format and fit in the left panel.",
+          "es": "Ajusta el área, márgenes, formato y encaje en el panel izquierdo.",
+          "de": "Stelle links Arbeitsfläche, Ränder, Format und Anpassung ein.",
+          "fr": "Règle la zone, les marges, le format et l’ajustement à gauche.",
+          "pt": "Ajuste área, margens, formato e encaixe no painel esquerdo.",
+          "zh_CN": "在左侧面板设置工作区、边距、格式和适配。",
+          "ja": "左側で作業領域、余白、形式、フィットを設定します。"
+        }
+      },
+      {
+        "zona": "images",
+        "testo": {
+          "it": "Nella lista puoi cambiare misure, rotazione e copie.",
+          "en": "Edit dimensions, rotation and copies in the list.",
+          "es": "Edita las medidas, la rotación y las copias en la lista.",
+          "de": "Ändere Größe, Drehung und Kopien in der Liste.",
+          "fr": "Modifie la taille, la rotation et les copies dans la liste.",
+          "pt": "Edite medidas, rotação e cópias na lista.",
+          "zh_CN": "可在列表中修改尺寸、旋转角度和份数。",
+          "ja": "一覧で寸法、回転、部数を変更できます。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "xla",
+    "ordine": 2,
+    "titolo": {
+      "it": "Fotoba XLA e barcode",
+      "en": "Fotoba XLA and barcodes",
+      "es": "Fotoba XLA y códigos de barras",
+      "de": "Fotoba XLA und Barcodes",
+      "fr": "Fotoba XLA et codes-barres",
+      "pt": "Fotoba XLA e códigos de barras",
+      "zh_CN": "Fotoba XLA 与条码",
+      "ja": "Fotoba XLAとバーコード"
+    },
+    "passi": [
+      {
+        "zona": "xla",
+        "testo": {
+          "it": "Seleziona Fotoba in questo pannello. Barcode XLA configura il servizio, la cache e l’attivazione del codice.",
+          "en": "Select Fotoba here. Barcode XLA controls the service, cache and barcode generation.",
+          "es": "Selecciona Fotoba aquí. Barcode XLA configura el servicio, la caché y el código.",
+          "de": "Wähle hier Fotoba. Barcode XLA verwaltet Dienst, Cache und Barcode-Erstellung.",
+          "fr": "Sélectionne Fotoba ici. Barcode XLA règle le service, le cache et la génération.",
+          "pt": "Selecione Fotoba aqui. Barcode XLA configura serviço, cache e geração.",
+          "zh_CN": "在此选择 Fotoba。Barcode XLA 设置服务、缓存和条码生成。",
+          "ja": "ここでFotobaを選びます。Barcode XLAでサービス、キャッシュ、生成を設定します。"
+        }
+      },
+      {
+        "zona": "preview",
+        "testo": {
+          "it": "Controlla i barcode nella fascia orizzontale. Due dentini sulla barra verticale indicano che le lame mantengono le posizioni.",
+          "en": "Check barcodes in the horizontal band. Two notches on the vertical bar indicate that blade positions are retained.",
+          "es": "Revisa los códigos en la franja horizontal. Dos muescas en la barra vertical indican que se conservan las posiciones de las cuchillas.",
+          "de": "Prüfe die Barcodes im horizontalen Streifen. Zwei Kerben am senkrechten Balken zeigen unveränderte Messerpositionen an.",
+          "fr": "Vérifie les codes-barres sur la bande horizontale. Deux encoches indiquent que les lames gardent leurs positions.",
+          "pt": "Confira os códigos na faixa horizontal. Dois entalhes na barra vertical indicam que as posições das lâminas são mantidas.",
+          "zh_CN": "检查横带上的条码。竖条上两个缺口表示刀片位置保持不变。",
+          "ja": "水平帯のバーコードを確認します。縦線に切り欠きが2つあると刃の位置を維持します。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "export",
+    "ordine": 3,
+    "titolo": {
+      "it": "Esportazione",
+      "en": "Export",
+      "es": "Exportación",
+      "de": "Export",
+      "fr": "Exportation",
+      "pt": "Exportação",
+      "zh_CN": "导出",
+      "ja": "書き出し"
+    },
+    "passi": [
+      {
+        "zona": "export",
+        "testo": {
+          "it": "Esporta il montaggio. Scegli PDF per vettori e tinte piatte, oppure TIFF per un file raster RGB.",
+          "en": "Export the layout. Choose PDF for vectors and spot colors, or TIFF for RGB raster output.",
+          "es": "Exporta el montaje. Elige PDF para vectores y tintas planas o TIFF para salida ráster RGB.",
+          "de": "Exportiere das Layout. Wähle PDF für Vektoren und Sonderfarben oder TIFF als RGB-Rasterdatei.",
+          "fr": "Exporte la mise en page. Choisis PDF pour les vecteurs et tons directs ou TIFF pour une image RVB.",
+          "pt": "Exporte a montagem. Escolha PDF para vetores e cores especiais ou TIFF para raster RGB.",
+          "zh_CN": "导出排版。矢量和专色用 PDF，RGB 栅格输出用 TIFF。",
+          "ja": "レイアウトを書き出します。ベクターと特色にはPDF、RGBラスターにはTIFFを選びます。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "hotfolder",
+    "ordine": 4,
+    "titolo": {
+      "it": "Hot Folder",
+      "en": "Hot Folder",
+      "es": "Carpeta activa",
+      "de": "Hotfolder",
+      "fr": "Dossier surveillé",
+      "pt": "Pasta monitorada",
+      "zh_CN": "监控文件夹",
+      "ja": "監視フォルダー"
+    },
+    "passi": [
+      {
+        "zona": "hotfolder",
+        "testo": {
+          "it": "Configura la cartella di ingresso. Per l’esportazione automatica scegli una cartella di uscita distinta.",
+          "en": "Set the input folder. For automatic export, choose a separate output folder.",
+          "es": "Configura la carpeta de entrada. Para la exportación automática, elige una carpeta de salida distinta.",
+          "de": "Lege den Eingabeordner fest. Wähle für den automatischen Export einen separaten Ausgabeordner.",
+          "fr": "Définis le dossier d’entrée et un dossier de sortie distinct pour l’export automatique.",
+          "pt": "Configure a pasta de entrada. Para exportar automaticamente, escolha outra pasta de saída.",
+          "zh_CN": "设置输入文件夹。自动导出时请选择单独的输出文件夹。",
+          "ja": "入力フォルダーを設定します。自動書き出しには別の出力フォルダーを選びます。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "assistente",
+    "ordine": 5,
+    "titolo": {
+      "it": "Assistente IA",
+      "en": "AI assistant",
+      "es": "Asistente IA",
+      "de": "KI-Assistent",
+      "fr": "Assistant IA",
+      "pt": "Assistente IA",
+      "zh_CN": "AI 助手",
+      "ja": "AIアシスタント"
+    },
+    "passi": [
+      {
+        "zona": "assistant",
+        "testo": {
+          "it": "Premi F1 per aprire la chat. Con Presentazione puoi ripetere una guida in qualsiasi momento.",
+          "en": "Press F1 to open the chat. Use Tour to replay a guide at any time.",
+          "es": "Pulsa F1 para abrir el chat. Usa Presentación para repetir la guía cuando quieras.",
+          "de": "Öffne mit F1 den Chat. Über Rundgang kannst du die Anleitung jederzeit wiederholen.",
+          "fr": "Appuie sur F1 pour ouvrir le chat. Le bouton Présentation relance une visite à tout moment.",
+          "pt": "Pressione F1 para abrir a conversa. Use Apresentação para repetir o guia quando quiser.",
+          "zh_CN": "按 F1 打开对话。可随时通过“导览”重看指南。",
+          "ja": "F1でチャットを開きます。いつでも「ツアー」を再生できます。"
+        }
+      }
+    ]
+  }
+]

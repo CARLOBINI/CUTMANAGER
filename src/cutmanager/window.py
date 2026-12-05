@@ -26,6 +26,8 @@ from .layout import (
 from .formats import SOURCE_FILTERS, SUPPORTED
 from .output import barcode_image, barcode_key, export_job, inspect, job_outputs, thumbnail
 from .sidebar import Sidebar
+from .i18n import Language, tr
+from .assistant import Assistant
 
 ASSETS = Path(__file__).with_name("assets")
 STYLE = """
@@ -77,6 +79,7 @@ class Window(QMainWindow):
     def __init__(self):
         super().__init__()
         self.prefs = QSettings("DevStudio", "CutManager")
+        self.language = Language(self.prefs, self)
         self.assets, self.sheets, self.jobs = [], [], []
         self.cache = OrderedDict()
         self.barcode_cache = OrderedDict()
@@ -108,7 +111,7 @@ class Window(QMainWindow):
         self.resize(1484, 800)
         self.setMinimumSize(980, 600)
         self.setAcceptDrops(True)
-        self.statusBar().showMessage("Apri immagini e PDF oppure trascinali nella finestra.")
+        self.statusBar().showMessage(tr("Apri immagini e PDF oppure trascinali nella finestra."))
         body = QWidget()
         self.setCentralWidget(body)
         layout = QVBoxLayout(body)
@@ -131,7 +134,11 @@ class Window(QMainWindow):
         splitter.setSizes([238, 856, 390])
         splitter.setStretchFactor(1, 1)
         splitter.setCollapsible(1, False)
+        self.sidebar.setObjectName("guide_sidebar")
+        self.sidebar.headers[3].setObjectName("guide_xla")
+        self.assistant = Assistant(self)
         self.make_menu()
+        self.language.changed.connect(self.language_changed)
         try:
             saved = json.loads(self.prefs.value("settings", "{}"))
             if not self.prefs.value("xlaSettingsV1", False, type=bool):
@@ -141,6 +148,13 @@ class Window(QMainWindow):
             self.sidebar.apply(Settings())
         if self.sidebar.hot_start.isChecked() and self.hot_folder:
             self.sidebar.hot_enabled.setChecked(True)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if not getattr(self, "assistant_launched", False):
+            self.assistant_launched = True
+            QTimer.singleShot(0, self.fit_sidebar_language)
+            QTimer.singleShot(350, self.assistant.launch)
 
     def toolbar(self):
         frame = QFrame(objectName="toolbar")
@@ -152,11 +166,16 @@ class Window(QMainWindow):
             ("destination", "Destinazione", self.choose_destination),
             ("preview", "Anteprima", self.refresh_preview), ("export", "Esporta", self.choose_export),
             ("report", "Rapporto", self.show_report),
+            ("assistant", "Assistente IA", lambda: self.assistant.open_chat()),
         ):
             if icon == "report":
                 row.addStretch()
-            button = QToolButton()
-            button.setIcon(QIcon(str(ASSETS / (icon + ".png"))))
+            button = QToolButton(objectName="guide_" + icon)
+            path = ASSETS / (icon + ".png") if icon != "assistant" else ASSETS / "assistant/robot.svg"
+            button.setIcon(QIcon(str(path)))
+            if icon == "assistant":
+                button.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+                button.customContextMenuRequested.connect(lambda point, w=button: self.assistant.menu().exec(w.mapToGlobal(point)))
             button.setIconSize(QSize(78, 64))
             button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
             button.setText(label)
@@ -184,6 +203,37 @@ class Window(QMainWindow):
         edit.addAction("Preferenze output…", self.sidebar.output_dialog)
         edit.addAction("Ripristina impostazioni", self.reset)
 
+        languages = self.menuBar().addMenu("Lingua")
+        self.language_actions = {}
+        for code, name in self.language.choices:
+            action = languages.addAction(name)
+            action.setCheckable(True)
+            action.setProperty("_no_translate", True)
+            action.triggered.connect(lambda checked=False, selected=code: self.language.set_language(selected))
+            self.language_actions[code] = action
+        self.language_actions[self.language.code].setChecked(True)
+        help_menu = self.menuBar().addMenu("?")
+        chat = help_menu.addAction("Assistente IA", self.assistant.open_chat)
+        chat.setShortcut("F1")
+        tour = help_menu.addMenu("Presentazione")
+        tour.aboutToShow.connect(lambda: (tour.clear(), self.assistant.menu(tour)))
+        help_menu.addAction("Impostazioni assistente", self.assistant.configure)
+        help_menu.addAction("Segnala problema", self.assistant.report)
+
+    def fit_sidebar_language(self):
+        contents = self.sidebar.widget()
+        contents.layout().activate()
+        margin = self.sidebar.verticalScrollBar().sizeHint().width() + 8
+        self.sidebar.setMinimumWidth(max(237, contents.minimumSizeHint().width() + margin))
+        self.sidebar.horizontalScrollBar().setValue(0)
+
+    def language_changed(self):
+        QTimer.singleShot(0, self.fit_sidebar_language)
+        for code, action in self.language_actions.items():
+            action.setChecked(code == self.language.code)
+        self.paint_sheet()
+        self.total_info.setText(tr("%1 soggetti · %2 copie", len(self.assets), sum(a.copies for a in self.assets)))
+
     @staticmethod
     def migrate_xla(saved):
         if not saved.get("barcode_url") and not saved.get("barcode_cache"):
@@ -205,6 +255,7 @@ class Window(QMainWindow):
         layout = QVBoxLayout(widget)
         layout.setContentsMargins(4, 4, 4, 4)
         self.view = Preview()
+        self.view.setObjectName("guide_preview")
         layout.addWidget(self.view, 1)
         bar = QHBoxLayout()
         self.sheet_info = QLabel("Nessuna pagina", objectName="sheetInfo")
@@ -226,6 +277,7 @@ class Window(QMainWindow):
         column = QVBoxLayout(widget)
         column.addWidget(QLabel("Immagini del lavoro"))
         self.table = QTableWidget(0, 5)
+        self.table.setObjectName("guide_images")
         self.table.setHorizontalHeaderLabels(["Nome", "L mm", "H mm", "Copie", "°"])
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setAlternatingRowColors(True)
@@ -248,7 +300,7 @@ class Window(QMainWindow):
         return widget
 
     def choose_files(self):
-        paths, _ = QFileDialog.getOpenFileNames(self, "Apri sorgenti", "", SOURCE_FILTERS)
+        paths, _ = QFileDialog.getOpenFileNames(self, tr("Apri sorgenti"), "", SOURCE_FILTERS)
         if paths:
             self.import_files(paths)
 
@@ -271,7 +323,7 @@ class Window(QMainWindow):
             self.fill_table()
             self.changed()
             if errors:
-                QMessageBox.warning(self, "Alcuni file non sono stati aperti", "\n".join(errors))
+                QMessageBox.warning(self, tr("Alcuni file non sono stati aperti"), "\n".join(errors))
 
         self.run_job("Lettura file…", scan, done)
 
@@ -305,7 +357,7 @@ class Window(QMainWindow):
         if 0 <= current < len(self.assets):
             self.table.selectRow(current)
         self.table.blockSignals(False)
-        self.total_info.setText(f"{len(self.assets)} soggetti · {sum(a.copies for a in self.assets)} copie")
+        self.total_info.setText(tr("%1 soggetti · %2 copie", len(self.assets), sum(a.copies for a in self.assets)))
 
     def edit_row(self, item):
         index, col = item.row(), item.column()
@@ -379,6 +431,7 @@ class Window(QMainWindow):
         if version != self.revision:
             return
         self.sheets, self.shown_settings = sheets, settings
+        self.assistant.record_activity({"azione": "impaginazione", "pagine": len(sheets)})
         self.sidebar.shown_height(sheets[0].height if sheets else 0)
         self.page_number.blockSignals(True)
         self.page_number.setMaximum(max(1, len(sheets)))
@@ -387,13 +440,13 @@ class Window(QMainWindow):
             self.zoom_fit()
         else:
             self.paint_sheet()
-        self.statusBar().showMessage(f"{len(sheets)} pagine impaginate." if sheets else "Apri file per iniziare.")
+        self.statusBar().showMessage(tr("%1 pagine impaginate.", len(sheets)) if sheets else tr("Apri file per iniziare."))
 
     def paint_sheet(self):
         scene = self.view.scene()
         scene.clear()
         if not self.sheets:
-            self.sheet_info.setText("Nessuna pagina")
+            self.sheet_info.setText(tr("Nessuna pagina"))
             scene.setSceneRect(QRectF())
             return
         s = self.shown_settings
@@ -471,10 +524,10 @@ class Window(QMainWindow):
                     errors += isinstance(pix, str)
             xla_status = f" · XLA {ready}/{len(barcodes)} barcode"
             if errors:
-                xla_status += f" · {errors} non disponibili"
+                xla_status += " · " + tr("%1 non disponibili", errors)
             if any(row[0].h < XLA_CONTROL_OFFSET for row in sheet.rows):
-                xla_status += " · righe corte: dentini parziali"
-        self.sheet_info.setText(f"{sheet.width:g} × {sheet.height:g} mm  ·  {len(sheet.rows)} righe  ·  {len(sheet.frames)} copie" + xla_status)
+                xla_status += " · " + tr("Righe corte: dentini parziali")
+        self.sheet_info.setText(tr("%1 × %2 mm · %3 righe · %4 copie", f"{sheet.width:g}", f"{sheet.height:g}", len(sheet.rows), len(sheet.frames)) + xla_status)
 
     def load_xla_preview(self):
         if not self.sheets or self.barcode_busy or not xla_enabled(self.shown_settings):
@@ -560,14 +613,14 @@ class Window(QMainWindow):
 
 
     def choose_destination(self):
-        folder = QFileDialog.getExistingDirectory(self, "Cartella di destinazione", self.output_dir.text())
+        folder = QFileDialog.getExistingDirectory(self, tr("Cartella di destinazione"), self.output_dir.text())
         if folder:
             self.output_dir.setText(folder)
             self.prefs.setValue("output", folder)
 
     def choose_export(self):
         if not self.assets:
-            self.statusBar().showMessage("Aggiungi almeno un’immagine.", 4500)
+            self.statusBar().showMessage(tr("Aggiungi almeno un’immagine."), 4500)
             return
         try:
             settings = self.settings()
@@ -576,17 +629,21 @@ class Window(QMainWindow):
             return
         name = Path(self.project_path).stem if self.project_path else "Montaggio"
         path, selected = QFileDialog.getSaveFileName(
-            self, "Esporta", str(Path(self.output_dir.text()) / name), "PDF (*.pdf);;TIFF (*.tiff)")
+            self, tr("Esporta"), str(Path(self.output_dir.text()) / name), "PDF (*.pdf);;TIFF (*.tiff)")
         if not path:
             return
         if Path(path).suffix.lower() not in (".pdf", ".tif", ".tiff"):
             path += ".tiff" if selected.startswith("TIFF") else ".pdf"
         assets = tuple(self.assets)
         self.run_job("Esportazione in corso…", lambda: export_job(path, assets, settings),
-                     lambda paths: self.statusBar().showMessage("Salvato " + ", ".join(p.name for p in paths), 12000))
+                     self.export_finished)
+
+    def export_finished(self, paths):
+        self.assistant.record_activity({"azione": "esportazione", "file": len(paths)})
+        self.statusBar().showMessage(tr("Salvato") + " " + ", ".join(p.name for p in paths), 12000)
 
     def save_project(self):
-        path, _ = QFileDialog.getSaveFileName(self, "Salva lavoro", self.project_path or "", "Lavoro CutManager (*.cutmanager)")
+        path, _ = QFileDialog.getSaveFileName(self, tr("Salva lavoro"), self.project_path or "", "Lavoro CutManager (*.cutmanager)")
         if not path:
             return
         if not path.lower().endswith(".cutmanager"):
@@ -601,7 +658,7 @@ class Window(QMainWindow):
             QMessageBox.warning(self, "Salvataggio lavoro", str(exc))
 
     def open_project(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Apri lavoro", "", "Lavoro CutManager (*.cutmanager)")
+        path, _ = QFileDialog.getOpenFileName(self, tr("Apri lavoro"), "", "Lavoro CutManager (*.cutmanager)")
         if not path:
             return
         if self.assets and QMessageBox.question(self, "Apri lavoro", "Sostituire il lavoro corrente?") != QMessageBox.StandardButton.Yes:
@@ -841,7 +898,7 @@ class Window(QMainWindow):
 
     def run_job(self, status, operation, done, on_error=None):
         if status:
-            self.statusBar().showMessage(status)
+            self.statusBar().showMessage(tr(status))
         self.jobs.append((self.pool.submit(operation), done, on_error))
 
     def poll_jobs(self):
@@ -854,6 +911,7 @@ class Window(QMainWindow):
             try:
                 done(future.result())
             except Exception as exc:
+                self.assistant.record_error(exc)
                 if on_error:
                     on_error(exc)
                 else:
@@ -869,6 +927,9 @@ class Window(QMainWindow):
             self.prefs.setValue("xlaSettingsV1", True)
         except ValueError:
             pass
+        self.assistant.conversation.cancel()
+        self.assistant.guide.close()
+        self.assistant.guide.robot.hide()
         self.pool.shutdown(wait=False, cancel_futures=True)
         super().closeEvent(event)
 
