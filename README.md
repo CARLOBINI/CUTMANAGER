@@ -59,13 +59,22 @@ vengono importate dal suo Git, le etichette specifiche di CutManager sono nel
 catalogo locale. La lingua scelta vale anche per le visite e le risposte in chat.
 
 **F1** apre la chat. Il robot e la voce sono configurabili. Dal menu **?** si
-possono ripetere la presentazione completa, aprire visite per argomento e fare la
-prova di collegamento. Le presentazioni usano i controlli reali e funzionano anche
-offline. La chat usa il servizio HTTPS su devstudio.it. Accetta lo stesso codice
-DevStudio 8i e riusa il codice manuale già salvato da PrintStudio per lo stesso
-utente Windows. Se PrintStudio si autentica tramite licenza attiva o dongle, indica
-in CutManager il codice autorizzato nel servizio. CutManager non accede al dongle.
-Il codice manuale è protetto con DPAPI e la chiave del servizio resta sul server.
+possono ripetere la presentazione completa e aprire visite per argomento. Il robot
+si sposta fra i controlli e mostra le istruzioni nel fumetto. Le presentazioni
+funzionano anche offline. La chat HTTPS su devstudio.it usa il seriale della
+licenza attiva di DevStudio 8i, Internet o USB. Il servizio deve avere abilitato
+quel seriale anche per l’assistente. **? → Protezione DevStudio** mostra lo stato.
+Con la modalità demo puoi importare file, impaginare e usare l’anteprima. La
+chat e le esportazioni manuali, hot folder e console richiedono una licenza valida.
+
+La registrazione si completa in DevStudio 8i. CutManager usa il suo
+`LicenseEngine.exe` e la relativa immagine registrata `.fci` nella cartella
+`userdata/licensing/key-images`. Se l’installazione si trova altrove, imposta
+`DEVSTUDIO8I_APP_DIR` sulla cartella che contiene `LicenseEngine.exe` e, se serve,
+`DEVSTUDIO8I_LICENSE_IMAGES` sulla cartella delle immagini. Il file privato KeyCBX
+già predisposto localmente si può indicare con `DEVSTUDIO8I_KEYCBX_FILE` se non si
+trova in `userdata/license-protocol/keycbx1.key`. Resta fuori dal pacchetto. Per
+una licenza USB il motore verifica la presenza del dongle senza leggerne la memoria.
 
 L’assistente conosce la guida CutManager, le misure e le opzioni del lavoro, gli
 ultimi errori e le ultime operazioni. I dati dei controlli escludono percorsi,
@@ -85,8 +94,7 @@ etichette condivise e registra il commit in `assets/locales/devstudio.json`.
 Segnala quali file dell’assistente upstream sono cambiati. Per aggiornare le
 funzioni, adatta il cambiamento ai controlli e al flusso di CutManager, poi rivedi
 `assets/assistant/guida.md`, `assets/assistant/tours/cutmanager.json` e
-`assets/locales/cutmanager.json` se cambiano guida o testi. I flussi RIP e di
-licenza di DevStudio sono specifici al prodotto e non vengono importati.
+`assets/locales/cutmanager.json` se cambiano guida o testi. I flussi RIP rimangono in DevStudio.
 
 ## Formati in ingresso
 
@@ -135,7 +143,7 @@ $env:PYTHONPATH = 'src'
 python -m unittest discover -s tests -v
 ```
 
-Con i parametri predefiniti è disponibile anche l’export da console:
+Con una licenza attiva puoi esportare anche da console con i parametri predefiniti.
 
 ```powershell
 Start-Process -FilePath '.\dist\CutManager\CutManager.exe' -ArgumentList '--export "montaggio.pdf" "sorgente.pdf"' -Wait -PassThru

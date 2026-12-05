@@ -3,20 +3,22 @@ from __future__ import annotations
 from dataclasses import asdict
 from html import escape
 import json
+import math
+from time import monotonic
 from pathlib import Path
 import re
 import sys
 import unicodedata
 
-from PySide6.QtCore import QPoint, QProcess, QPropertyAnimation, QTimer, Qt
-from PySide6.QtGui import QCursor, QIcon
+from PySide6.QtCore import QEasingCurve, QPoint, QPointF, QProcess, QPropertyAnimation, QRectF, QTimer, Qt
+from PySide6.QtGui import QColor, QCursor, QLinearGradient, QPainter, QPainterPath, QPen, QRadialGradient
 from PySide6.QtWidgets import (
     QCheckBox, QDialog, QDialogButtonBox, QFormLayout, QFrame, QHBoxLayout,
     QLabel, QLineEdit, QMenu, QMessageBox, QPlainTextEdit, QPushButton, QTextBrowser,
     QToolButton, QVBoxLayout, QWidget,
 )
 
-from .assistant_service import AssistantService, CLIENT, Conversation, access_code, save_code
+from .assistant_service import AssistantService, CLIENT, Conversation
 from .i18n import tr
 
 ASSETS = Path(__file__).with_name("assets")
@@ -77,6 +79,7 @@ class Assistant:
         self.window, self.prefs = window, window.prefs
         self.service = AssistantService(window)
         self.chat = None
+        self.license_request = None
         self.errors = []
         self.activity = []
         self.documents = parse_knowledge((ASSISTANT / "guida.md").read_text(encoding="utf-8"))
@@ -105,7 +108,7 @@ class Assistant:
         self.activity = [*self.activity[-14:], action]
 
     def record_error(self, message):
-        self.errors.append(redact(str(message), access_code(self.prefs)))
+        self.errors.append(redact(str(message), self.active_code()))
         if len(self.errors) > 10:
             self.errors.pop(0)
 
@@ -119,7 +122,6 @@ class Assistant:
                 features.addAction(self.localized(tour["titolo"]), lambda key=tour["id"]: self.guide.start(key))
         menu.addSeparator()
         menu.addAction(tr("Impostazioni assistente"), self.configure)
-        menu.addAction(tr("Cosa viene inviato?"), self.show_context)
         menu.addAction(tr("Segnala problema"), self.report)
         return menu
 
@@ -155,7 +157,7 @@ class Assistant:
             self.send_button.clicked.connect(self.send)
             row.addWidget(self.send_button)
             self.cancel_button = QPushButton("Interrompi")
-            self.cancel_button.clicked.connect(self.conversation.cancel)
+            self.cancel_button.clicked.connect(self.cancel)
             self.cancel_button.setEnabled(False)
             row.addWidget(self.cancel_button)
             layout.addLayout(row)
@@ -164,8 +166,12 @@ class Assistant:
         self.chat.activateWindow()
         self.question.setFocus()
 
-    def clear(self):
+    def cancel(self):
+        self.license_request = None
         self.conversation.cancel()
+
+    def clear(self):
+        self.cancel()
         self.conversation.history.clear()
         if self.chat:
             self.transcript.clear()
@@ -175,18 +181,34 @@ class Assistant:
             self.transcript.append(f"<b>{escape(tr(who))}</b><br>{escape(content).replace(chr(10), '<br>')}<br>")
             self.transcript.verticalScrollBar().setValue(self.transcript.verticalScrollBar().maximum())
 
+    def active_code(self):
+        active = self.window.active_license
+        return active.serial if active else ""
+
     def send(self):
         question = self.question.text().strip()
         if not question or not self.send_button.isEnabled():
             return
-        code = access_code(self.prefs)
-        if not code:
-            self.failed(tr("Configura il codice di accesso DevStudio prima di inviare una domanda."))
-            return
-        question = redact(question, code)
-        self.chat_line("Tu", question)
-        self.question.clear()
-        self.conversation.send(code, self.prompt(), question)
+        request = self.license_request = object()
+        self.set_busy(True)
+
+        def allowed(active):
+            if self.license_request is not request:
+                return
+            self.license_request = None
+            text = redact(question, active.serial)
+            self.chat_line("Tu", text)
+            self.question.clear()
+            self.conversation.send(active.serial, self.prompt(), text)
+
+        def failed(message):
+            if self.license_request is not request:
+                return
+            self.license_request = None
+            self.set_busy(False)
+            self.failed(message)
+
+        self.window.check_license(allowed, failed)
 
     def set_busy(self, active):
         if self.chat:
@@ -194,13 +216,13 @@ class Assistant:
             self.cancel_button.setEnabled(active)
 
     def reply(self, answer):
-        answer = redact(answer, access_code(self.prefs))
+        answer = redact(answer, self.active_code())
         self.chat_line("Assistente IA", answer)
         if self.prefs.value("assistant/speak", False, type=bool):
             self.speak(answer)
 
     def failed(self, error):
-        self.chat_line("Errore", redact(error, access_code(self.prefs)))
+        self.chat_line("Errore", redact(error, self.active_code()))
 
     def speak(self, answer):
         if sys.platform != "win32" or self.voice.state() != QProcess.ProcessState.NotRunning:
@@ -263,68 +285,21 @@ class Assistant:
             return {"bozza_aperta": True, "inviata": False}
         return {"error": "Unsupported tool"}
 
-    def show_context(self):
-        dialog = QDialog(self.window)
-        dialog.setWindowTitle("Cosa viene inviato?")
-        layout = QVBoxLayout(dialog)
-        text = QPlainTextEdit(self.prompt())
-        text.setReadOnly(True)
-        layout.addWidget(text)
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
-        buttons.rejected.connect(dialog.reject)
-        layout.addWidget(buttons)
-        dialog.resize(520, 400)
-        dialog.exec()
-
     def configure(self):
         dialog = QDialog(self.window)
         dialog.setWindowTitle("Impostazioni assistente")
         form = QFormLayout(dialog)
-        code = QLineEdit()
-        code.setEchoMode(QLineEdit.EchoMode.Password)
-        code.setPlaceholderText("Codice di accesso fornito da Dev Studio")
-        form.addRow(QLabel("Codice di accesso"), code)
-        note = QLabel("Puoi usare il codice di accesso di DevStudio 8i.")
-        note.setWordWrap(True)
-        form.addRow(note)
         robot = QCheckBox("Mostra la testa robot")
         robot.setChecked(self.prefs.value("assistant/robot", True, type=bool))
         form.addRow(robot)
         voice = QCheckBox("Leggi le risposte ad alta voce")
         voice.setChecked(self.prefs.value("assistant/speak", False, type=bool))
         form.addRow(voice)
-        reuse = QCheckBox("Usa il codice condiviso di DevStudio")
-        form.addRow(reuse)
-        result = QLabel()
-        result.setWordWrap(True)
-        test = QPushButton("Prova collegamento")
-        form.addRow(test, result)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         form.addRow(buttons)
         buttons.rejected.connect(dialog.reject)
-
-        def probe():
-            value = code.text().strip() or access_code(self.prefs, shared_only=reuse.isChecked())
-            result.setText(tr("Verifica in corso…"))
-            test.setEnabled(False)
-
-            def done(data, error):
-                if not dialog.isVisible():
-                    return
-                test.setEnabled(True)
-                result.setText(error or (tr("Servizio DevStudio attivo.") if data.get("attivo")
-                                         else str(data.get("messaggio") or tr("Servizio disattivato."))))
-
-            self.service.request("probe", value, None, done)
-
-        def accept():
-            try:
-                value = code.text().strip()
-                if value or reuse.isChecked():
-                    save_code(self.prefs, value)
-            except OSError:
-                result.setText(tr("Impossibile salvare il codice di accesso."))
-                return
+        buttons.accepted.connect(dialog.accept)
+        if dialog.exec():
             self.prefs.setValue("assistant/robot", robot.isChecked())
             self.prefs.setValue("assistant/speak", voice.isChecked())
             if robot.isChecked():
@@ -332,11 +307,6 @@ class Assistant:
             else:
                 self.guide.close()
                 self.guide.robot.hide()
-            dialog.accept()
-
-        test.clicked.connect(probe)
-        buttons.accepted.connect(accept)
-        dialog.exec()
 
     def report(self, summary=""):
         dialog = QDialog(self.window, Qt.WindowType.Tool)
@@ -344,7 +314,7 @@ class Assistant:
         dialog.setWindowTitle("Segnala problema")
         dialog.resize(565, 440)
         layout = QVBoxLayout(dialog)
-        content = redact(summary, access_code(self.prefs)) if isinstance(summary, str) else ""
+        content = redact(summary, self.active_code()) if isinstance(summary, str) else ""
         state = json.dumps(self.state(), indent=2, ensure_ascii=False)
         editor = QPlainTextEdit(f"# CutManager\n\n{content}\n\n{state}\n\n" + "\n".join(self.errors))
         layout.addWidget(editor)
@@ -359,25 +329,33 @@ class Assistant:
         layout.addLayout(bar)
 
         def submit():
-            code = access_code(self.prefs)
-            if not code:
-                status.setText(tr("Configura il codice di accesso DevStudio prima di inviare una domanda."))
-                return
-            preview = redact(editor.toPlainText(), code)
-            if preview != editor.toPlainText():
-                editor.setPlainText(preview)
-                status.setText(tr("Controlla il testo anonimizzato e premi di nuovo Invia."))
-                return
             send.setEnabled(False)
 
-            def done(data, error):
+            def failed(message):
                 if dialog.isVisible():
-                    send.setEnabled(bool(error))
-                    status.setText(error or tr("Segnalazione inviata. Riferimento %1", data.get("id", "")))
+                    send.setEnabled(True)
+                    status.setText(message)
 
-            payload = {"tipo": "segnalazione", "titolo": "CutManager", "testo": preview,
-                       "versione": CLIENT.split("/")[1], "lingua": self.window.language.code}
-            self.service.request("report", code, payload, done)
+            def authorized(active):
+                if not dialog.isVisible():
+                    return
+                preview = redact(editor.toPlainText(), active.serial)
+                if preview != editor.toPlainText():
+                    editor.setPlainText(preview)
+                    send.setEnabled(True)
+                    status.setText(tr("Controlla il testo anonimizzato e premi di nuovo Invia."))
+                    return
+
+                def done(data, error):
+                    if dialog.isVisible():
+                        send.setEnabled(bool(error))
+                        status.setText(error or tr("Segnalazione inviata. Riferimento %1", data.get("id", "")))
+
+                payload = {"tipo": "segnalazione", "titolo": "CutManager", "testo": preview,
+                           "versione": CLIENT.split("/")[1], "lingua": self.window.language.code}
+                self.service.request("report", active.serial, payload, done)
+
+            self.window.check_license(authorized, failed)
 
         send.clicked.connect(submit)
         dialog.show()
@@ -391,11 +369,81 @@ class Robot(QToolButton):
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setStyleSheet("QToolButton {background: transparent; border: 0;}")
-        self.setIcon(QIcon(str(ASSISTANT / "robot.svg")))
-        self.setFixedSize(72, 72)
-        self.setIconSize(self.size())
+        self.setFixedSize(136, 122)
+        self.started = monotonic()
+        self.frame_timer = QTimer(self, interval=33)
+        self.frame_timer.timeout.connect(self.update)
         self.setToolTip("Assistente IA")
         self.drag_origin = None
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self.frame_timer.start()
+
+    def hideEvent(self, event):
+        self.frame_timer.stop()
+        super().hideEvent(event)
+
+    def paintEvent(self, event):
+        elapsed = monotonic() - self.started
+        hover = math.sin(elapsed * 2.4) * 4
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setPen(Qt.PenStyle.NoPen)
+        for spread, alpha in ((0, 15), (3, 18), (6, 18), (8, 24)):
+            p.setBrush(QColor(21, 28, 38, alpha))
+            p.drawEllipse(QRectF(22 + spread, 103 + spread / 3, 92 - 2*spread, 13 - spread / 2))
+        p.translate(0, hover)
+        red, edge = QColor("#ee3c32"), QColor("#697888")
+        p.setPen(QPen(edge, 3, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        p.drawLine(QPointF(68, 34), QPointF(68 + math.sin(elapsed * 2) * 4, 17))
+        bulb = QPointF(68 + math.sin(elapsed * 2) * 4, 15)
+        glow = QRadialGradient(bulb, 13)
+        glow.setColorAt(0, QColor(238, 60, 50, round(165+65*math.sin(elapsed*3))))
+        glow.setColorAt(1, Qt.GlobalColor.transparent)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(glow)
+        p.drawEllipse(bulb, 13, 13)
+        p.setBrush(red)
+        p.drawEllipse(bulb, 4.5, 4.5)
+        p.setPen(QPen(edge, 2))
+        p.setBrush(QColor("#aebfce"))
+        for x in (11, 110):
+            p.drawRoundedRect(QRectF(x, 54, 15, 25), 6, 6)
+        shell = QLinearGradient(0, 31, 0, 101)
+        shell.setColorAt(0, QColor("#f9fcff"))
+        shell.setColorAt(.55, QColor("#d7e2ee"))
+        shell.setColorAt(1, QColor("#a7b6c8"))
+        p.setBrush(shell)
+        p.drawRoundedRect(QRectF(19, 32, 99, 69), 22, 22)
+        face = QLinearGradient(0, 47, 0, 88)
+        face.setColorAt(0, QColor("#19232f"))
+        face.setColorAt(1, QColor("#2e4255"))
+        p.setBrush(face)
+        p.setPen(QPen(QColor("#475a6d"), 1.5))
+        p.drawRoundedRect(QRectF(30, 45, 77, 42), 13, 13)
+        blink = max(.13, min(1., abs((elapsed % 4.8)-4.5) / .11))
+        eye = QColor("#7deaff")
+        p.setPen(Qt.PenStyle.NoPen)
+        for x in (51, 84):
+            center = QPointF(x + math.sin(elapsed * 1.3) * 2, 61)
+            light = QRadialGradient(center, 13)
+            light.setColorAt(0, QColor(91, 226, 255, 135))
+            light.setColorAt(1, Qt.GlobalColor.transparent)
+            p.setBrush(light)
+            p.drawEllipse(center, 13, 13)
+            p.setBrush(eye)
+            p.drawRoundedRect(QRectF(center.x()-4.5, 61-6*blink, 9, 12*blink), 4, 4)
+        if self.guide.typer.isActive() or self.guide.assistant.voice.state() != QProcess.ProcessState.NotRunning:
+            p.setBrush(eye)
+            for column in range(5):
+                height = 3 + abs(math.sin(elapsed * 15 + column * 1.3)) * 7
+                p.drawRoundedRect(QRectF(54 + column * 6, 76 - height / 2, 4, height), 1.5, 1.5)
+            return
+        p.setPen(QPen(eye, 2.4, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        smile = QPainterPath(QPointF(61, 74))
+        smile.quadTo(68, 81, 76, 74)
+        p.drawPath(smile)
 
     def mousePressEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton:
@@ -420,6 +468,34 @@ class Robot(QToolButton):
         self.guide.assistant.menu().exec(event.globalPos())
 
 
+class SpeechBubble(QDialog):
+    def __init__(self, owner):
+        super().__init__(owner, Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        self.setStyleSheet("QLabel {color:#212b39; background:transparent; font-size:14px;}")
+
+    def paintEvent(self, event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setPen(Qt.PenStyle.NoPen)
+        for spread, alpha in ((0, 17), (2, 18), (4, 23), (6, 25)):
+            p.setBrush(QColor(22, 31, 45, alpha))
+            p.drawRoundedRect(QRectF(14+spread, 9+spread, self.width()-18-2*spread,
+                                      self.height()-11-2*spread), 16, 16)
+        shape = QPainterPath()
+        shape.addRoundedRect(QRectF(16, 4, self.width()-25, self.height()-14), 14, 14)
+        tail = QPainterPath(QPointF(17, 44))
+        tail.lineTo(3, 58)
+        tail.lineTo(17, 63)
+        tail.closeSubpath()
+        p.setBrush(QColor("#ffffff"))
+        p.setPen(QPen(QColor("#d0dbe8"), 1))
+        p.drawPath(shape.united(tail))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor("#ef2525"))
+        p.drawRoundedRect(QRectF(30, 10, 28, 3), 1.5, 1.5)
+
+
 class Guide:
     def __init__(self, assistant):
         self.assistant = assistant
@@ -430,14 +506,21 @@ class Guide:
         self.highlight.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.highlight.setStyleSheet("QFrame {border: 3px solid #ee3930; border-radius: 4px; background: transparent;}")
         self.highlight.hide()
-        self.card = QDialog(self.window, Qt.WindowType.Tool)
+        self.card = SpeechBubble(self.window)
         self.card.setWindowTitle("Presentazione")
-        self.card.resize(350, 130)
+        self.card.resize(380, 150)
         self.card.finished.connect(self.highlight.hide)
         layout = QVBoxLayout(self.card)
+        layout.setContentsMargins(30, 17, 24, 21)
+        layout.setSpacing(7)
         self.caption = QLabel(wordWrap=True)
         self.caption.setTextFormat(Qt.TextFormat.PlainText)
         self.caption.setProperty("_no_translate", True)
+        self.caption.setFixedWidth(320)
+        self.typer = QTimer(self.card, interval=16)
+        self.typer.timeout.connect(self.type_caption)
+        self.caption_text = ""
+        self.caption_position = 0
         layout.addWidget(self.caption)
         self.count = QLabel()
         layout.addWidget(self.count)
@@ -450,9 +533,12 @@ class Guide:
         self.stop.clicked.connect(self.close)
         for button in (self.back, self.next, self.stop):
             buttons.addWidget(button)
+        self.next.setStyleSheet("QPushButton:enabled{background:#ef2525;color:white;border:0;"
+                                "border-radius:11px;padding:5px 12px;font-weight:600;}"
+                                "QPushButton:enabled:hover{background:#d41c1c;}")
         layout.addLayout(buttons)
         self.animation = QPropertyAnimation(self.robot, b"pos", self.window)
-        self.animation.setDuration(300)
+        self.animation.setEasingCurve(QEasingCurve.Type.InOutCubic)
 
     def show_robot(self):
         self.robot.move(self.assistant.prefs.value("assistant/robotPosition",
@@ -494,7 +580,12 @@ class Guide:
         self.highlight.setGeometry(top_left.x() - 2, top_left.y() - 2, target.width() + 4, target.height() + 4)
         self.highlight.show()
         self.highlight.raise_()
-        self.caption.setText(self.assistant.localized(step["testo"]))
+        self.caption_text = self.assistant.localized(step["testo"])
+        self.caption.setText(self.caption_text)
+        self.caption.setMinimumHeight(self.caption.heightForWidth(self.caption.width()))
+        self.caption_position = 0
+        self.caption.setText("")
+        self.typer.start()
         self.count.setText(f"{self.index+1} / {len(self.steps)}")
         self.back.setEnabled(self.index > 0)
         self.next.setEnabled(self.index + 1 < len(self.steps))
@@ -502,6 +593,7 @@ class Guide:
         screen = target.screen().availableGeometry()
         x = min(max(pos.x()+72, screen.left()), screen.right()-self.card.width())
         y = min(max(pos.y(), screen.top()), screen.bottom()-self.card.height()-30)
+        self.card.adjustSize()
         self.card.move(x, y)
         self.card.show()
         if self.assistant.prefs.value("assistant/robot", True, type=bool):
@@ -509,13 +601,24 @@ class Guide:
                 self.show_robot()
             self.animation.stop()
             self.animation.setStartValue(self.robot.pos())
-            self.animation.setEndValue(QPoint(max(screen.left(), x-72), y))
+            target_position = QPoint(max(screen.left(), x-132), y-15)
+            distance = (target_position - self.robot.pos()).manhattanLength()
+            self.animation.setDuration(max(350, min(950, distance)))
+            self.animation.setEndValue(target_position)
             self.animation.start()
+
+    def type_caption(self):
+        self.caption_position += 3
+        self.caption.setText(self.caption_text[:self.caption_position])
+        if self.caption_position >= len(self.caption_text):
+            self.typer.stop()
 
     def move_step(self, delta):
         self.index = min(max(0, self.index + delta), len(self.steps)-1)
         self.show_step()
 
     def close(self):
+        self.typer.stop()
+        self.animation.stop()
         self.card.hide()
         self.highlight.hide()

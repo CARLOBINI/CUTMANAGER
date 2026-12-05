@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox,
     QFileDialog, QFormLayout, QFrame, QGraphicsScene, QGraphicsView,
     QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit,
-    QPushButton, QSpinBox, QSplitter, QTableWidget,
+    QPushButton, QSpinBox, QSplashScreen, QSplitter, QTableWidget,
     QTableWidgetItem, QToolButton, QVBoxLayout, QWidget,
 )
 
@@ -28,6 +28,7 @@ from .output import barcode_image, barcode_key, export_job, inspect, job_outputs
 from .sidebar import Sidebar
 from .i18n import Language, tr
 from .assistant import Assistant
+from .licensing import LicenseProvider
 
 ASSETS = Path(__file__).with_name("assets")
 STYLE = """
@@ -80,6 +81,8 @@ class Window(QMainWindow):
         super().__init__()
         self.prefs = QSettings("DevStudio", "CutManager")
         self.language = Language(self.prefs, self)
+        self.active_license = None
+        self.license_problem = ""
         self.assets, self.sheets, self.jobs = [], [], []
         self.cache = OrderedDict()
         self.barcode_cache = OrderedDict()
@@ -155,6 +158,48 @@ class Window(QMainWindow):
             self.assistant_launched = True
             QTimer.singleShot(0, self.fit_sidebar_language)
             QTimer.singleShot(350, self.assistant.launch)
+            QTimer.singleShot(0, self.startup_license)
+
+    def startup_license(self):
+        def ready(active):
+            self.statusBar().showMessage(tr("Licenza USB DevStudio attiva" if active.hardware else "Licenza Internet DevStudio attiva"), 6500)
+
+        self.check_license(ready, lambda _: self.statusBar().showMessage(tr("Modalità demo · Licenza DevStudio non disponibile"), 9000))
+
+    def check_license(self, ready, failed):
+        language = self.language.code
+
+        def accepted(active):
+            self.active_license = active
+            self.license_problem = ""
+            ready(active)
+
+        def denied(error):
+            self.active_license = None
+            self.license_problem = str(error)
+            failed(tr(str(error)))
+
+        self.run_job(None, lambda: LicenseProvider().verify(language), accepted, denied)
+
+    def protection_dialog(self):
+        dialog = QDialog(self)
+        dialog.setWindowTitle(tr("Protezione DevStudio"))
+        layout = QVBoxLayout(dialog)
+        banner = QLabel()
+        banner.setPixmap(QPixmap(str(ASSETS / "CutManagerSplash.png")))
+        layout.addWidget(banner, alignment=Qt.AlignmentFlag.AlignHCenter)
+        status = QLabel()
+        status.setWordWrap(True)
+        layout.addWidget(status)
+        active = self.active_license
+        if active:
+            status.setText(tr("Licenza USB DevStudio attiva" if active.hardware else "Licenza Internet DevStudio attiva"))
+        else:
+            status.setText(tr("Modalità demo · Licenza DevStudio non disponibile") + "\n" + tr(self.license_problem))
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        dialog.exec()
 
     def toolbar(self):
         frame = QFrame(objectName="toolbar")
@@ -219,6 +264,8 @@ class Window(QMainWindow):
         tour.aboutToShow.connect(lambda: (tour.clear(), self.assistant.menu(tour)))
         help_menu.addAction("Impostazioni assistente", self.assistant.configure)
         help_menu.addAction("Segnala problema", self.assistant.report)
+        help_menu.addSeparator()
+        help_menu.addAction("Protezione DevStudio", self.protection_dialog)
 
     def fit_sidebar_language(self):
         contents = self.sidebar.widget()
@@ -635,8 +682,13 @@ class Window(QMainWindow):
         if Path(path).suffix.lower() not in (".pdf", ".tif", ".tiff"):
             path += ".tiff" if selected.startswith("TIFF") else ".pdf"
         assets = tuple(self.assets)
-        self.run_job("Esportazione in corso…", lambda: export_job(path, assets, settings),
-                     self.export_finished)
+        language = self.language.code
+
+        def licensed_export():
+            LicenseProvider().verify(language)
+            return export_job(path, assets, settings)
+
+        self.run_job("Esportazione in corso…", licensed_export, self.export_finished)
 
     def export_finished(self, paths):
         self.assistant.record_activity({"azione": "esportazione", "file": len(paths)})
@@ -846,8 +898,19 @@ class Window(QMainWindow):
         self.hot_done.update(self.hot_pending.items())
         self.hot_pending.clear()
         if self.hot_export:
-            self.run_job("Elaborazione hot folder…", lambda: self.export_hot(pending, destination, suffix, settings, bool(wait)),
-                         lambda result: self.statusBar().showMessage(result, 15000))
+            language = self.language.code
+
+            def licensed_hot():
+                LicenseProvider().verify(language)
+                return self.export_hot(pending, destination, suffix, settings, bool(wait))
+
+            def blocked(exc):
+                self.hot_done.difference_update((path, self.hot_seen.get(path)) for path in pending)
+                self.sidebar.hot_enabled.setChecked(False)
+                self.statusBar().showMessage(tr(str(exc)), 15000)
+
+            self.run_job("Elaborazione hot folder…", licensed_hot,
+                         lambda result: self.statusBar().showMessage(result, 15000), blocked)
         else:
             self.import_files(pending)
 
@@ -927,7 +990,7 @@ class Window(QMainWindow):
             self.prefs.setValue("xlaSettingsV1", True)
         except ValueError:
             pass
-        self.assistant.conversation.cancel()
+        self.assistant.cancel()
         self.assistant.guide.close()
         self.assistant.guide.robot.hide()
         self.pool.shutdown(wait=False, cancel_futures=True)
@@ -941,8 +1004,16 @@ def main():
     app.setStyle("Fusion")
     app.setFont(QFont("Segoe UI", 9))
     app.setStyleSheet(STYLE)
+    splash = QSplashScreen(QPixmap(str(ASSETS / "CutManagerSplash.png")))
+    splash.show()
+    app.processEvents()
     window = Window()
-    window.show()
-    if len(sys.argv) > 1:
-        window.import_files(sys.argv[1:])
+
+    def open_main():
+        window.show()
+        splash.finish(window)
+        if len(sys.argv) > 1:
+            window.import_files(sys.argv[1:])
+
+    QTimer.singleShot(700, open_main)
     sys.exit(app.exec())

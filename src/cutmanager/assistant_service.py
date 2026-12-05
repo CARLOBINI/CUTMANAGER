@@ -1,63 +1,14 @@
 from __future__ import annotations
 
-import base64
-import ctypes
-from ctypes import wintypes
 import json
-import os
 
-from PySide6.QtCore import QByteArray, QObject, QSettings, QUrl, QUrlQuery, Signal
+from PySide6.QtCore import QObject, QUrl, Signal
 from PySide6.QtNetwork import QNetworkAccessManager, QNetworkRequest
 
 from .i18n import LOCALES, tr
 
 SERVICE = json.loads((LOCALES / "devstudio.json").read_text(encoding="utf-8"))["service"]
 CLIENT = "CutManager/0.1"
-CODE_KEY = "assistant/accessCodeProtected"
-
-
-class Blob(ctypes.Structure):
-    _fields_ = [("length", wintypes.DWORD), ("data", ctypes.POINTER(ctypes.c_ubyte))]
-
-
-def dpapi(data, encrypt):
-    if os.name != "nt":
-        raise OSError("Windows DPAPI is unavailable")
-    source = (ctypes.c_ubyte * len(data)).from_buffer_copy(data)
-    incoming, outgoing = Blob(len(data), source), Blob()
-    crypto = ctypes.WinDLL("crypt32", use_last_error=True)
-    call = crypto.CryptProtectData if encrypt else crypto.CryptUnprotectData
-    if not call(ctypes.byref(incoming), None, None, None, None, 1, ctypes.byref(outgoing)):
-        raise ctypes.WinError(ctypes.get_last_error())
-    try:
-        return ctypes.string_at(outgoing.data, outgoing.length)
-    finally:
-        ctypes.memset(outgoing.data, 0, outgoing.length)
-        ctypes.WinDLL("kernel32").LocalFree(ctypes.cast(outgoing.data, ctypes.c_void_p))
-        ctypes.memset(source, 0, len(source))
-
-
-def save_code(prefs, code):
-    if not code:
-        prefs.remove(CODE_KEY)
-        return
-    prefs.setValue(CODE_KEY, QByteArray(base64.b64encode(dpapi(code.encode("utf-8"), True))))
-
-
-def access_code(prefs, shared_only=False):
-    for name in ("CUTMANAGER_ASSISTANT_CODE", "PRINTSTUDIO_ASSISTANT_CODE"):
-        code = os.getenv(name, "").strip()
-        if code:
-            return code
-    shared = QSettings("DevStudioLab", "PrintStudio")
-    for settings in ((shared,) if shared_only else (prefs, shared)):
-        stored = settings.value(CODE_KEY, QByteArray())
-        try:
-            if stored:
-                return dpapi(base64.b64decode(stored), False).decode("utf-8").strip()
-        except (OSError, ValueError, TypeError):
-            continue
-    return ""
 
 
 def service_url(report=False):
@@ -81,12 +32,8 @@ class AssistantService(QObject):
     def request(self, mode, code, payload, callback):
         url = service_url(mode == "report")
         if not allowed_url(url) or not code or any(ord(c) < 33 or ord(c) > 126 for c in code):
-            callback(None, tr("Inserisci un codice di accesso DevStudio valido."))
+            callback(None, tr("Licenza DevStudio non disponibile."))
             return None
-        if mode == "probe":
-            query = QUrlQuery()
-            query.addQueryItem("stato", "1")
-            url.setQuery(query)
         request = QNetworkRequest(url)
         request.setAttribute(QNetworkRequest.Attribute.RedirectPolicyAttribute,
                              QNetworkRequest.RedirectPolicy.ManualRedirectPolicy)
@@ -94,11 +41,8 @@ class AssistantService(QObject):
         request.setRawHeader(b"X-Assistente-Codice", code.encode("ascii"))
         request.setRawHeader(b"X-Assistente-Client", CLIENT.encode("ascii"))
         request.setTransferTimeout(190000 if mode == "chat" else 30000)
-        if mode == "probe":
-            reply = self.network.get(request)
-        else:
-            body = {**payload, "codice": code} if mode == "chat" else payload
-            reply = self.network.post(request, json.dumps(body, ensure_ascii=False).encode("utf-8"))
+        body = {**payload, "codice": code} if mode == "chat" else payload
+        reply = self.network.post(request, json.dumps(body, ensure_ascii=False).encode("utf-8"))
 
         def complete():
             try:

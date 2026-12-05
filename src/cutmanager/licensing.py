@@ -1,0 +1,300 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date, datetime
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import socket
+import subprocess
+import sys
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode
+from urllib.request import HTTPRedirectHandler, build_opener
+from uuid import UUID
+import zlib
+
+from Crypto.Cipher import Blowfish
+from PySide6.QtCore import QSettings
+
+RELEASE_DATE = date(2026, 12, 3)  # DevStudio 8i 0.3.25, the imported protection baseline.
+KEY_SERVICE = "https://www.devstudio.it/keycbx.php"
+MAX_SIZE = 4 * 1024 * 1024
+DEV_CHECKOUT = Path("E:/Git ai/carlo_sviluppo")
+OLD_PORTABLE = Path("E:/PrintStudio-Portable/PrintStudio")
+PRIVATE_KEY = Path("userdata/license-protocol/keycbx1.key")
+
+
+class LicenseError(ValueError):
+    pass
+
+
+class TransportUnavailable(LicenseError):
+    pass
+
+
+def require(condition, message):
+    if not condition:
+        raise LicenseError(message)
+
+
+def serial_number(value):
+    serial = str(value).strip().upper().replace("-", "")
+    require(re.fullmatch(r"[A-Z0-9]{16}", serial), "Seriale della licenza DevStudio non valido.")
+    return "-".join(serial[i:i+4] for i in range(0, 16, 4))
+
+
+def identity(value, hardware):
+    text = str(value).strip()
+    if hardware:
+        require(re.fullmatch(r"[a-fA-F0-9]{1,8}", text), "Identificativo della chiave USB non valido.")
+        return format(int(text, 16), "X")
+    try:
+        machine = UUID(text)
+        if machine.int:
+            return "{" + str(machine) + "}"
+    except ValueError:
+        pass
+    raise LicenseError("Identità hardware del computer non disponibile.")
+
+
+def object_from(data):
+    require(len(data) <= MAX_SIZE, "Risposta KeyCBX troppo grande.")
+    try:
+        obj = json.loads(data)
+    except (ValueError, UnicodeError) as exc:
+        raise LicenseError("Risposta KeyCBX non valida.") from exc
+    require(isinstance(obj, dict), "Risposta KeyCBX non valida.")
+    return obj
+
+
+def decode_envelope(data, password):
+    envelope = object_from(data)
+    require((envelope.get("pagina"), envelope.get("cifrato"), envelope.get("chiave")) ==
+            ("keycbx.php", "blowfish-ecb-esa", "keycbx1"), "Busta cifrata KeyCBX non valida.")
+    encoded = envelope.get("dati")
+    length = envelope.get("byte")
+    require(isinstance(encoded, str) and type(length) is int and 0 < length <= MAX_SIZE,
+            "Dati cifrati KeyCBX incompleti.")
+    try:
+        cipher = bytes.fromhex(encoded)
+        clear = Blowfish.new(password, Blowfish.MODE_ECB).decrypt(cipher)
+    except ValueError as exc:
+        raise LicenseError("Busta KeyCBX illeggibile.") from exc
+    require(0 <= len(clear) - length < 8 and not any(clear[length:]), "Lunghezza KeyCBX non valida.")
+    decoded = clear[:length]
+    require(str(envelope.get("crc32", "")).upper() == f"{zlib.crc32(decoded):08X}", "Controllo KeyCBX fallito.")
+    return object_from(decoded)
+
+
+@dataclass(frozen=True)
+class License:
+    serial: str
+    hardware: bool
+    offline: bool
+    deadline: datetime
+    full: bool
+
+
+def verify_binding(document, machine, hardware, expected):
+    require(document.get("ok") is True, "Licenza rifiutata da DevStudio.")
+    code = serial_number(document.get("codice_seriale", ""))
+    require(not expected or code == expected, "La risposta riguarda un’altra licenza.")
+    require(str(document.get("tipo_chiave", "")).strip().lower() == ("hardware" if hardware else "internet"),
+            "Tipo di protezione non corrispondente.")
+    fields = ("codice_univoco_dichiarato", "codice_attuale")
+    if hardware:
+        for field in fields:
+            value = str(document.get(field, "")).strip()
+            if re.fullmatch(r"[a-fA-F0-9]{1,8}", value):
+                require(identity(value, True) == machine, "Licenza associata a un’altra chiave USB.")
+    else:
+        require(document.get("coincidono") is True, "Licenza associata a un altro computer.")
+        for field in fields:
+            if field == fields[0] and document.get("senza_controllo_postazione") is True:
+                continue
+            require(identity(document.get(field, ""), False) == machine, "Licenza associata a un altro computer.")
+    return code
+
+
+def validate(document, machine, hardware, expected="", offline=False, now=None):
+    now = now or datetime.now()
+    code = verify_binding(document, machine, hardware, expected)
+    image = document.get("immagine")
+    require(isinstance(image, dict) and image.get("presente") is True
+            and type(image.get("driver_installabili")) is int and 0 <= image["driver_installabili"] <= 100000,
+            "Immagine KeyCBX non disponibile o non valida.")
+    key_type = str(image.get("tipo_nei_byte", "")).strip()
+    if re.fullmatch(r"7\s*=\s*MultiSelectDriver", key_type, re.IGNORECASE) and "record_dal_257" in image:
+        models = image["record_dal_257"]
+        require(isinstance(models, dict), "Gruppo delle abilitazioni dei modelli non valido.")
+        activated, count = models.get("attivate"), models.get("attivate_quanti")
+        require(isinstance(activated, list) and type(count) is int and count == len(activated)
+                and all(isinstance(item, str) and item.strip() for item in activated),
+                "Elenco dei modelli attivati non valido.")
+    license_type = str(document.get("tipo", "")).strip().casefold()
+    expiry_type = str(document.get("scadenza_di", "")).strip().casefold()
+    expiry = str(document.get("scadenza", "")).strip()
+    full = license_type == "full"
+    try:
+        if len(expiry) == 10:
+            due = datetime.combine(date.fromisoformat(expiry), datetime.min.time() if full else datetime.max.time())
+        else:
+            due = datetime.strptime(expiry, "%Y-%m-%d %H:%M:%S")
+    except ValueError as exc:
+        raise LicenseError("Scadenza KeyCBX non valida.") from exc
+    if full:
+        require(expiry_type == "supporto" and RELEASE_DATE <= due.date(), "Supporto scaduto per questa versione.")
+    else:
+        require(license_type == "a tempo" and expiry_type == "termine" and now <= due,
+                "Licenza DevStudio scaduta o non autorizzata.")
+    return License(code, hardware, offline, due, full)
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+class LicenseProvider:
+    def __init__(self):
+        shared = QSettings("DevStudioLab", "PrintStudio")
+        self.kind = shared.value("licensing/kind", "")
+        self.selected_usb = shared.value("licensing/keyId", "")
+        self.internet = shared.value("licensing/serial", "")
+        override = os.getenv("DEVSTUDIO8I_APP_DIR")
+        app = Path(sys.executable).parent
+        local_appdata = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
+        cache = local_appdata / "DevStudio" / "CutManager"
+        self.refusal_dir = cache / "licensing"
+        self.apps = ([Path(override)] if override else []) + [
+            DEV_CHECKOUT / "app", Path(os.environ.get("ProgramFiles", "C:/Program Files")) / "DevStudio/PrintStudio/app",
+            OLD_PORTABLE / "app", app,
+        ]
+        self.images = [p.parent / "userdata/licensing/key-images" for p in self.apps]
+        cache_override = os.getenv("DEVSTUDIO8I_LICENSE_IMAGES")
+        if cache_override:
+            self.images.insert(0, Path(cache_override))
+        for root in (DEV_CHECKOUT, OLD_PORTABLE):
+            self.images.append(root / "userdata/licensing/key-images")
+
+    def ready_engine(self):
+        for folder in self.apps:
+            path = folder / "LicenseEngine.exe"
+            if path.is_file():
+                return path
+        raise LicenseError("Manca LicenseEngine.exe di DevStudio 8i. Indica la cartella app dell’installazione aggiornata.")
+
+    def secret(self):
+        configured = os.getenv("DEVSTUDIO8I_KEYCBX_FILE")
+        provisioned = ([Path(configured)] if configured else []) + [
+            DEV_CHECKOUT / PRIVATE_KEY, OLD_PORTABLE / PRIVATE_KEY,
+            *(app.parent / PRIVATE_KEY for app in self.apps),
+        ]
+        for path in provisioned:
+            if path.is_file():
+                try:
+                    with path.open("rb") as stream:
+                        key = stream.read(57)
+                except OSError as exc:
+                    raise LicenseError("File privato KeyCBX non leggibile.") from exc
+                require(4 <= len(key) <= 56, "File privato KeyCBX non valido.")
+                return key
+        raise LicenseError("Manca il file privato KeyCBX di DevStudio 8i.")
+
+    def engine(self, command):
+        path = self.ready_engine()
+        try:
+            result = subprocess.run([str(path), command], cwd=path.parent, capture_output=True,
+                                    timeout=10, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            value = object_from(result.stdout)
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            raise LicenseError("Il motore di licenza DevStudio non risponde.") from exc
+        require(result.returncode == 0 and value.get("ok") is True
+                and value.get("protocol") == 1, "Motore di licenza DevStudio non compatibile.")
+        if command == "hardware-ids":
+            require(value.get("memoryRead") is False, "Risposta USB DevStudio non compatibile.")
+        return value
+
+    def read_image(self, machine, hardware, wanted, password):
+        for folder in dict.fromkeys(self.images):
+            if not folder.is_dir():
+                continue
+            candidates = folder.glob("*.fci") if hardware else [
+                folder / (wanted + ".fci"), folder / (wanted.replace("-", "") + ".fci")]
+            for path in candidates:
+                try:
+                    if not path.is_file() or path.stat().st_size > MAX_SIZE:
+                        continue
+                    wrapped = decode_envelope(path.read_bytes(), password)
+                except (OSError, LicenseError):
+                    continue
+                if (wrapped.get("schema") != "PrintStudio.fci/1" or wrapped.get("id") != machine
+                        or wrapped.get("hardware") is not hardware or (wanted and wrapped.get("serial") != wanted)):
+                    continue
+                code = serial_number(wrapped.get("serial", ""))
+                return code, wrapped
+        raise LicenseError("Immagine della licenza assente. Completa la registrazione in DevStudio 8i.")
+
+    def online(self, machine, hardware, wanted, language, password, lookup=False):
+        query = {"id": machine, "lang": re.split("[_-]", language, 1)[0].lower(),
+                 "reg": "n", "crp": "n" if lookup else "y", "qrcode": "n"}
+        if not hardware:
+            query["serial"] = wanted
+        try:
+            with build_opener(NoRedirect()).open(KEY_SERVICE + "?" + urlencode(query), timeout=12) as result:
+                data = result.read(MAX_SIZE + 1)
+        except HTTPError as exc:
+            with exc:
+                data = exc.read(MAX_SIZE + 1)
+        except (TimeoutError, ConnectionError) as exc:
+            raise TransportUnavailable("Connessione KeyCBX non disponibile.") from exc
+        except URLError as exc:
+            if isinstance(exc.reason, (socket.gaierror, TimeoutError, ConnectionError)):
+                raise TransportUnavailable("Connessione KeyCBX non disponibile.") from exc
+            raise LicenseError("Servizio KeyCBX non disponibile o connessione non verificata.") from exc
+        return decode_envelope(data, password)
+
+    def verify(self, language="it"):
+        self.ready_engine()
+        password = self.secret()
+        hardware = self.kind == "hardware" or not self.internet
+        if hardware:
+            keys = self.engine("hardware-ids").get("keys", [])
+            available = {identity(k["keyId"], True) for k in keys if isinstance(k, dict) and "keyId" in k}
+            if self.selected_usb:
+                machine = identity(self.selected_usb, True)
+                require(machine in available, "Inserisci la chiave USB della licenza attiva di DevStudio.")
+            else:
+                require(len(available) == 1, "Nessuna chiave USB univoca. Seleziona quella attiva in DevStudio 8i.")
+                machine = next(iter(available))
+            wanted = ""
+        else:
+            wanted = serial_number(self.internet)
+            machine = identity(self.engine("identity").get("machineId", ""), False)
+        code, wrapper = self.read_image(machine, hardware, wanted, password)
+        token = hashlib.sha256(f"{machine}:{code}".encode("ascii")).hexdigest()
+        denied = self.refusal_dir / (token + ".denied")
+        try:
+            if hardware:
+                lookup = self.online(machine, hardware, wanted, language, password, lookup=True)
+                try:
+                    verify_binding(lookup, machine, hardware, code)
+                except LicenseError:
+                    self.refusal_dir.mkdir(parents=True, exist_ok=True)
+                    denied.touch()
+                    raise
+            document = self.online(machine, hardware, wanted, language, password)
+        except TransportUnavailable:
+            require(not wrapper.get("denied") and not denied.exists(), "Licenza rifiutata: serve una nuova verifica online.")
+            return validate(wrapper.get("document") or {}, machine, hardware, code, offline=True)
+        try:
+            result = validate(document, machine, hardware, code)
+        except LicenseError:
+            self.refusal_dir.mkdir(parents=True, exist_ok=True)
+            denied.touch()
+            raise
+        denied.unlink(missing_ok=True)
+        return result

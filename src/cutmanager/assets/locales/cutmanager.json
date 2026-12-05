@@ -1228,5 +1228,55 @@
     "pt": "Pasta monitorada desativada.",
     "zh_CN": "监控文件夹已停用。",
     "ja": "監視フォルダーを無効にしました。"
+  },
+  "Protezione DevStudio": {
+    "it": "Protezione DevStudio",
+    "en": "DevStudio protection",
+    "es": "Protección DevStudio",
+    "de": "DevStudio-Lizenzschutz",
+    "fr": "Protection DevStudio",
+    "pt": "Proteção DevStudio",
+    "zh_CN": "DevStudio 许可保护",
+    "ja": "DevStudio ライセンス保護"
+  },
+  "Licenza USB DevStudio attiva": {
+    "it": "Licenza USB DevStudio attiva",
+    "en": "DevStudio USB license active",
+    "es": "Licencia USB DevStudio activa",
+    "de": "DevStudio-USB-Lizenz aktiv",
+    "fr": "Licence USB DevStudio active",
+    "pt": "Licença USB DevStudio ativa",
+    "zh_CN": "DevStudio USB 许可证已激活",
+    "ja": "DevStudio USB ライセンス有効"
+  },
+  "Licenza Internet DevStudio attiva": {
+    "it": "Licenza Internet DevStudio attiva",
+    "en": "DevStudio Internet license active",
+    "es": "Licencia en línea DevStudio activa",
+    "de": "DevStudio-Internetlizenz aktiv",
+    "fr": "Licence Internet DevStudio active",
+    "pt": "Licença online DevStudio ativa",
+    "zh_CN": "DevStudio 在线许可证已激活",
+    "ja": "DevStudio オンラインライセンス有効"
+  },
+  "Licenza DevStudio non disponibile.": {
+    "it": "Licenza DevStudio non disponibile.",
+    "en": "DevStudio license unavailable.",
+    "es": "Licencia DevStudio no disponible.",
+    "de": "DevStudio-Lizenz nicht verfügbar.",
+    "fr": "Licence DevStudio indisponible.",
+    "pt": "Licença DevStudio indisponível.",
+    "zh_CN": "DevStudio 许可证不可用。",
+    "ja": "DevStudio ライセンスを利用できません。"
+  },
+  "Modalità demo · Licenza DevStudio non disponibile": {
+    "it": "Modalità demo · Licenza DevStudio non disponibile",
+    "en": "Demo mode · DevStudio license unavailable",
+    "es": "Modo demo · Licencia DevStudio no disponible",
+    "de": "Demomodus · DevStudio-Lizenz nicht verfügbar",
+    "fr": "Mode démo · Licence DevStudio indisponible",
+    "pt": "Modo demo · Licença DevStudio indisponível",
+    "zh_CN": "演示模式 · DevStudio 许可证不可用",
+    "ja": "デモモード · DevStudio ライセンスを利用できません"
   }
 }

@@ -4,6 +4,7 @@ import sys
 from PySide6.QtWidgets import QApplication
 
 from cutmanager.layout import Settings, impose
+from cutmanager.licensing import LicenseProvider
 from cutmanager.output import export, inspect
 from cutmanager.window import main
 
@@ -13,6 +14,7 @@ def cli_export(argv):
         return 2
     destination, *sources = argv
     try:
+        LicenseProvider().verify()
         settings = Settings()
         assets = [asset for source in sources for asset in inspect(source)]
         export(Path(destination), impose(assets, settings), settings)
