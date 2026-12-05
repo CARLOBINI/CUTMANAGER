@@ -1278,5 +1278,75 @@
     "pt": "Modo demo · Licença DevStudio indisponível",
     "zh_CN": "演示模式 · DevStudio 许可证不可用",
     "ja": "デモモード · DevStudio ライセンスを利用できません"
+  },
+  "CutManager · Protezione DevStudio": {
+    "it": "CutManager · Protezione DevStudio",
+    "en": "CutManager · DevStudio protection",
+    "es": "CutManager · Protección DevStudio",
+    "de": "CutManager · DevStudio-Lizenzschutz",
+    "fr": "CutManager · Protection DevStudio",
+    "pt": "CutManager · Proteção DevStudio",
+    "zh_CN": "CutManager · DevStudio 许可保护",
+    "ja": "CutManager · DevStudio ライセンス保護"
+  },
+  "Seriale della licenza Internet": {
+    "it": "Seriale della licenza Internet",
+    "en": "Internet license serial number",
+    "es": "Número de serie de la licencia en línea",
+    "de": "Seriennummer der Internetlizenz",
+    "fr": "Numéro de série de la licence Internet",
+    "pt": "Número de série da licença online",
+    "zh_CN": "在线许可证序列号",
+    "ja": "オンラインライセンスのシリアル番号"
+  },
+  "Registrazione Internet…": {
+    "it": "Registrazione Internet…",
+    "en": "Internet registration…",
+    "es": "Registro en línea…",
+    "de": "Internetregistrierung…",
+    "fr": "Enregistrement Internet…",
+    "pt": "Registo online…",
+    "zh_CN": "在线注册…",
+    "ja": "オンライン登録…"
+  },
+  "Importa file di licenza…": {
+    "it": "Importa file di licenza…",
+    "en": "Import license file…",
+    "es": "Importar archivo de licencia…",
+    "de": "Lizenzdatei importieren…",
+    "fr": "Importer le fichier de licence…",
+    "pt": "Importar ficheiro de licença…",
+    "zh_CN": "导入许可证文件…",
+    "ja": "ライセンスファイルをインポート…"
+  },
+  "Continua in demo": {
+    "it": "Continua in demo",
+    "en": "Continue in demo mode",
+    "es": "Continuar en modo demo",
+    "de": "Im Demomodus fortfahren",
+    "fr": "Continuer en mode démo",
+    "pt": "Continuar em modo demo",
+    "zh_CN": "继续使用演示模式",
+    "ja": "デモモードで続行"
+  },
+  "Licenza Internet attiva. File JSON salvato.": {
+    "it": "Licenza Internet attiva. File JSON salvato.",
+    "en": "Internet license active. JSON file saved.",
+    "es": "Licencia en línea activa. Archivo JSON guardado.",
+    "de": "Internetlizenz aktiv. JSON-Datei gespeichert.",
+    "fr": "Licence Internet active. Fichier JSON enregistré.",
+    "pt": "Licença online ativa. Ficheiro JSON guardado.",
+    "zh_CN": "在线许可证已激活。JSON 文件已保存。",
+    "ja": "オンラインライセンスが有効です。JSON ファイルを保存しました。"
+  },
+  "Completa la registrazione su devstudio.it. Scarica il file e seleziona «Importa file di licenza…» in questa finestra.": {
+    "it": "Completa la registrazione su devstudio.it. Scarica il file e seleziona «Importa file di licenza…» in questa finestra.",
+    "en": "Complete registration on devstudio.it. Download the file and select ‘Import license file…’ in this window.",
+    "es": "Completa el registro en devstudio.it. Descarga el archivo y selecciona «Importar archivo de licencia…» en esta ventana.",
+    "de": "Registrieren Sie sich auf devstudio.it. Laden Sie die Datei herunter und wählen Sie in diesem Fenster „Lizenzdatei importieren…“.",
+    "fr": "Terminez l’enregistrement sur devstudio.it. Téléchargez le fichier, puis choisissez « Importer le fichier de licence… » dans cette fenêtre.",
+    "pt": "Conclua o registo em devstudio.it. Descarregue o ficheiro e selecione «Importar ficheiro de licença…» nesta janela.",
+    "zh_CN": "在 devstudio.it 完成注册。下载文件，然后在此窗口选择“导入许可证文件…”。",
+    "ja": "devstudio.it で登録を完了してください。ファイルをダウンロードし、このウィンドウで「ライセンスファイルをインポート…」を選びます。"
   }
 }

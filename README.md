@@ -67,14 +67,22 @@ quel seriale anche per l’assistente. **? → Protezione DevStudio** mostra lo 
 Con la modalità demo puoi importare file, impaginare e usare l’anteprima. La
 chat e le esportazioni manuali, hot folder e console richiedono una licenza valida.
 
-La registrazione si completa in DevStudio 8i. CutManager usa il suo
-`LicenseEngine.exe` e la relativa immagine registrata `.fci` nella cartella
-`userdata/licensing/key-images`. Se l’installazione si trova altrove, imposta
-`DEVSTUDIO8I_APP_DIR` sulla cartella che contiene `LicenseEngine.exe` e, se serve,
-`DEVSTUDIO8I_LICENSE_IMAGES` sulla cartella delle immagini. Il file privato KeyCBX
-già predisposto localmente si può indicare con `DEVSTUDIO8I_KEYCBX_FILE` se non si
-trova in `userdata/license-protocol/keycbx1.key`. Resta fuori dal pacchetto. Per
-una licenza USB il motore verifica la presenza del dongle senza leggerne la memoria.
+All’avvio CutManager mostra la finestra della licenza. Se la licenza è già
+valida, apre direttamente il programma. Per registrare una licenza Internet
+inserisci il seriale, premi **Registrazione Internet…** e completa il passaggio
+su devstudio.it nel browser. Scarica il file dal sito, quindi premi **Importa
+file di licenza…** in CutManager. Dopo la verifica CutManager salva
+`%LOCALAPPDATA%/DevStudio/CutManager/licensing/internet-license.json` in formato
+KeyCBX cifrato. **? → Protezione DevStudio** riapre la finestra.
+
+Il pacchetto Windows include il motore di licenza della release PrintStudio
+0.3.25. Può riusare anche una licenza registrata da DevStudio 8i. Se
+l’installazione si trova altrove, imposta `DEVSTUDIO8I_APP_DIR` sulla cartella
+dell’eseguibile e, se serve, `DEVSTUDIO8I_LICENSE_IMAGES` sulla cartella delle
+immagini `.fci`. Il file privato KeyCBX già predisposto localmente si può indicare
+con `DEVSTUDIO8I_KEYCBX_FILE` se non si trova in
+`userdata/license-protocol/keycbx1.key`. Resta fuori dal pacchetto. Per una
+licenza USB il motore verifica la presenza del dongle senza leggerne la memoria.
 
 L’assistente conosce la guida CutManager, le misure e le opzioni del lavoro, gli
 ultimi errori e le ultime operazioni. I dati dei controlli escludono percorsi,

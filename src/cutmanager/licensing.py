@@ -17,7 +17,7 @@ from uuid import UUID
 import zlib
 
 from Crypto.Cipher import Blowfish
-from PySide6.QtCore import QSettings
+from PySide6.QtCore import QIODevice, QSaveFile, QSettings
 
 RELEASE_DATE = date(2026, 12, 3)  # DevStudio 8i 0.3.25, the imported protection baseline.
 KEY_SERVICE = "https://www.devstudio.it/keycbx.php"
@@ -166,12 +166,14 @@ class LicenseProvider:
         self.internet = shared.value("licensing/serial", "")
         override = os.getenv("DEVSTUDIO8I_APP_DIR")
         app = Path(sys.executable).parent
+        bundled = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[2] / "build")) / "license-engine-0.3.25"
         local_appdata = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
         cache = local_appdata / "DevStudio" / "CutManager"
         self.refusal_dir = cache / "licensing"
+        self.registration_file = self.refusal_dir / "internet-license.json"
         self.apps = ([Path(override)] if override else []) + [
             DEV_CHECKOUT / "app", Path(os.environ.get("ProgramFiles", "C:/Program Files")) / "DevStudio/PrintStudio/app",
-            OLD_PORTABLE / "app", app,
+            OLD_PORTABLE / "app", bundled, app,
         ]
         self.images = [p.parent / "userdata/licensing/key-images" for p in self.apps]
         cache_override = os.getenv("DEVSTUDIO8I_LICENSE_IMAGES")
@@ -238,6 +240,45 @@ class LicenseProvider:
                 return code, wrapped
         raise LicenseError("Immagine della licenza assente. Completa la registrazione in DevStudio 8i.")
 
+    def machine_id(self):
+        return identity(self.engine("identity").get("machineId", ""), False)
+
+    def registration_url(self, serial, language):
+        self.secret()
+        code = serial_number(serial)
+        machine = self.machine_id()
+        return KEY_SERVICE + "?" + urlencode({"serial": code, "id": machine,
+            "lang": re.split("[_-]", language, 1)[0].lower(), "reg": "y", "crp": "y", "qrcode": "y"})
+
+    def register_internet(self, data, serial):
+        password = self.secret()
+        machine = self.machine_id()
+        wanted = serial_number(serial)
+        decoded = decode_envelope(data, password)
+        if decoded.get("schema") == "PrintStudio.fci/1":
+            require(decoded.get("id") == machine and decoded.get("serial") == wanted
+                    and decoded.get("hardware") is False and not decoded.get("denied"),
+                    "Il file non appartiene alla licenza Internet di questo computer.")
+            decoded = decoded.get("document")
+        require(isinstance(decoded, dict), "Documento di licenza non valido.")
+        active = validate(decoded, machine, False, wanted)
+        wrapped = {"schema": "PrintStudio.fci/1", "id": machine, "serial": wanted,
+                   "hardware": False, "document": decoded}
+        clear = json.dumps(wrapped, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        cipher = Blowfish.new(password, Blowfish.MODE_ECB).encrypt(clear + bytes(-len(clear) % 8))
+        encrypted = json.dumps({"pagina": "keycbx.php", "chiave": "keycbx1", "cifrato": "blowfish-ecb-esa",
+                                "byte": len(clear), "crc32": f"{zlib.crc32(clear):08X}", "dati": cipher.hex()}).encode()
+        require(len(encrypted) <= MAX_SIZE, "Immagine della licenza troppo grande.")
+        self.registration_file.parent.mkdir(parents=True, exist_ok=True)
+        output = QSaveFile(str(self.registration_file))
+        require(output.open(QIODevice.OpenModeFlag.WriteOnly), "Impossibile salvare la licenza Internet.")
+        if output.write(encrypted) != len(encrypted):
+            output.cancelWriting()
+            raise LicenseError("Salvataggio della licenza Internet incompleto.")
+        require(output.commit(), "Impossibile salvare la licenza Internet.")
+        (self.refusal_dir / (hashlib.sha256(f"{machine}:{wanted}".encode("ascii")).hexdigest() + ".denied")).unlink(missing_ok=True)
+        return active
+
     def online(self, machine, hardware, wanted, language, password, lookup=False):
         query = {"id": machine, "lang": re.split("[_-]", language, 1)[0].lower(),
                  "reg": "n", "crp": "n" if lookup else "y", "qrcode": "n"}
@@ -260,7 +301,8 @@ class LicenseProvider:
     def verify(self, language="it"):
         self.ready_engine()
         password = self.secret()
-        hardware = self.kind == "hardware" or not self.internet
+        local_registration = self.registration_file.is_file()
+        hardware = not local_registration and (self.kind == "hardware" or not self.internet)
         if hardware:
             keys = self.engine("hardware-ids").get("keys", [])
             available = {identity(k["keyId"], True) for k in keys if isinstance(k, dict) and "keyId" in k}
@@ -268,13 +310,20 @@ class LicenseProvider:
                 machine = identity(self.selected_usb, True)
                 require(machine in available, "Inserisci la chiave USB della licenza attiva di DevStudio.")
             else:
-                require(len(available) == 1, "Nessuna chiave USB univoca. Seleziona quella attiva in DevStudio 8i.")
+                require(len(available) == 1, "Nessuna licenza attiva. Registra una licenza Internet oppure collega la chiave USB di DevStudio.")
                 machine = next(iter(available))
             wanted = ""
         else:
-            wanted = serial_number(self.internet)
-            machine = identity(self.engine("identity").get("machineId", ""), False)
-        code, wrapper = self.read_image(machine, hardware, wanted, password)
+            machine = self.machine_id()
+            wanted = serial_number(self.internet) if not local_registration else ""
+        if local_registration:
+            with self.registration_file.open("rb") as stream:
+                wrapper = decode_envelope(stream.read(MAX_SIZE + 1), password)
+            require(wrapper.get("schema") == "PrintStudio.fci/1" and wrapper.get("id") == machine
+                    and wrapper.get("hardware") is False, "La registrazione Internet appartiene a un altro computer.")
+            code = wanted = serial_number(wrapper.get("serial", ""))
+        else:
+            code, wrapper = self.read_image(machine, hardware, wanted, password)
         token = hashlib.sha256(f"{machine}:{code}".encode("ascii")).hexdigest()
         denied = self.refusal_dir / (token + ".denied")
         try:

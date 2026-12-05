@@ -31,6 +31,7 @@ class LicensingTests(unittest.TestCase):
         self.provider = LicenseProvider()
         self.provider.images = [Path(data)]
         self.provider.refusal_dir = Path(data) / "refused"
+        self.provider.registration_file = Path(data) / "internet-license.json"
         self.enterContext(patch.object(self.provider, "ready_engine"))
         self.enterContext(patch.object(self.provider, "secret", return_value=PASSWORD))
 
@@ -92,3 +93,22 @@ class LicensingTests(unittest.TestCase):
                 self.assertFalse(self.provider.verify().offline)
             with patch.object(self.provider, "online", side_effect=TransportUnavailable):
                 self.assertTrue(self.provider.verify().offline)
+
+    def test_registration_saves_encrypted_json_and_reuses_it(self):
+        document = self.set_license()
+        self.provider.internet = ""
+        with patch.object(self.provider, "engine", return_value={"machineId": MACHINE}):
+            with patch.object(self.provider, "online", return_value=document) as online:
+                url = self.provider.registration_url(SERIAL, "it")
+                self.assertIn("reg=y", url)
+                self.assertIn("qrcode=y", url)
+                self.assertEqual(self.provider.register_internet(envelope(document), SERIAL).serial, SERIAL)
+                on_disk = self.provider.registration_file.read_bytes()
+                self.assertNotIn(SERIAL.encode(), on_disk)
+                self.assertEqual(decode_envelope(on_disk, PASSWORD)["document"], document)
+                self.assertEqual(self.provider.verify().serial, SERIAL)
+                online.assert_called_once()
+                rejected = {**document, "coincidono": False}
+                with self.assertRaises(LicenseError):
+                    self.provider.register_internet(envelope(rejected), SERIAL)
+                self.assertEqual(self.provider.registration_file.read_bytes(), on_disk)

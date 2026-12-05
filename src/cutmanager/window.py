@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox,
     QFileDialog, QFormLayout, QFrame, QGraphicsScene, QGraphicsView,
     QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit,
-    QPushButton, QSpinBox, QSplashScreen, QSplitter, QTableWidget,
+    QPushButton, QSpinBox, QSplitter, QTableWidget,
     QTableWidgetItem, QToolButton, QVBoxLayout, QWidget,
 )
 
@@ -29,6 +29,7 @@ from .sidebar import Sidebar
 from .i18n import Language, tr
 from .assistant import Assistant
 from .licensing import LicenseProvider
+from .protection import ProtectionDialog
 
 ASSETS = Path(__file__).with_name("assets")
 STYLE = """
@@ -158,13 +159,6 @@ class Window(QMainWindow):
             self.assistant_launched = True
             QTimer.singleShot(0, self.fit_sidebar_language)
             QTimer.singleShot(350, self.assistant.launch)
-            QTimer.singleShot(0, self.startup_license)
-
-    def startup_license(self):
-        def ready(active):
-            self.statusBar().showMessage(tr("Licenza USB DevStudio attiva" if active.hardware else "Licenza Internet DevStudio attiva"), 6500)
-
-        self.check_license(ready, lambda _: self.statusBar().showMessage(tr("Modalità demo · Licenza DevStudio non disponibile"), 9000))
 
     def check_license(self, ready, failed):
         language = self.language.code
@@ -182,23 +176,8 @@ class Window(QMainWindow):
         self.run_job(None, lambda: LicenseProvider().verify(language), accepted, denied)
 
     def protection_dialog(self):
-        dialog = QDialog(self)
-        dialog.setWindowTitle(tr("Protezione DevStudio"))
-        layout = QVBoxLayout(dialog)
-        banner = QLabel()
-        banner.setPixmap(QPixmap(str(ASSETS / "CutManagerSplash.png")))
-        layout.addWidget(banner, alignment=Qt.AlignmentFlag.AlignHCenter)
-        status = QLabel()
-        status.setWordWrap(True)
-        layout.addWidget(status)
-        active = self.active_license
-        if active:
-            status.setText(tr("Licenza USB DevStudio attiva" if active.hardware else "Licenza Internet DevStudio attiva"))
-        else:
-            status.setText(tr("Modalità demo · Licenza DevStudio non disponibile") + "\n" + tr(self.license_problem))
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
-        buttons.rejected.connect(dialog.reject)
-        layout.addWidget(buttons)
+        dialog = ProtectionDialog(self, ASSETS / "CutManagerSplash.png")
+        QTimer.singleShot(0, dialog.verify_existing)
         dialog.exec()
 
     def toolbar(self):
@@ -1004,16 +983,14 @@ def main():
     app.setStyle("Fusion")
     app.setFont(QFont("Segoe UI", 9))
     app.setStyleSheet(STYLE)
-    splash = QSplashScreen(QPixmap(str(ASSETS / "CutManagerSplash.png")))
-    splash.show()
-    app.processEvents()
     window = Window()
-
-    def open_main():
-        window.show()
-        splash.finish(window)
-        if len(sys.argv) > 1:
-            window.import_files(sys.argv[1:])
-
-    QTimer.singleShot(700, open_main)
+    dialog = ProtectionDialog(window, ASSETS / "CutManagerSplash.png", startup=True)
+    QTimer.singleShot(0, dialog.verify_existing)
+    if dialog.exec() != QDialog.DialogCode.Accepted:
+        sys.exit(0)
+    window.show()
+    if not window.active_license:
+        window.statusBar().showMessage(tr("Modalità demo · Licenza DevStudio non disponibile"), 9000)
+    if len(sys.argv) > 1:
+        window.import_files(sys.argv[1:])
     sys.exit(app.exec())
