@@ -984,11 +984,13 @@ def main():
     app.setFont(QFont("Segoe UI", 9))
     app.setStyleSheet(STYLE)
     window = Window()
+    app.setQuitOnLastWindowClosed(False)
     dialog = ProtectionDialog(window, ASSETS / "CutManagerSplash.png", startup=True)
     QTimer.singleShot(0, dialog.verify_existing)
     if dialog.exec() != QDialog.DialogCode.Accepted:
         sys.exit(0)
     window.show()
+    app.setQuitOnLastWindowClosed(True)
     if not window.active_license:
         window.statusBar().showMessage(tr("Modalità demo · Licenza DevStudio non disponibile"), 9000)
     if len(sys.argv) > 1:
