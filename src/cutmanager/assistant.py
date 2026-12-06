@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from dataclasses import asdict
-from html import escape
 import json
 import math
 from time import monotonic
@@ -10,17 +9,18 @@ import re
 import sys
 import unicodedata
 
-from PySide6.QtCore import QEasingCurve, QPoint, QPointF, QProcess, QPropertyAnimation, QRectF, QTimer, Qt
-from PySide6.QtGui import QColor, QCursor, QLinearGradient, QPainter, QPainterPath, QPen, QRadialGradient
+from PySide6.QtCore import QEvent, QEasingCurve, QPoint, QPointF, QProcess, QPropertyAnimation, QRectF, QTimer, Qt
+from PySide6.QtGui import QColor, QKeySequence, QLinearGradient, QPainter, QPainterPath, QPen, QRadialGradient, QShortcut
 from PySide6.QtWidgets import (
     QCheckBox, QDialog, QDialogButtonBox, QFormLayout, QFrame, QHBoxLayout,
-    QLabel, QLineEdit, QMenu, QMessageBox, QPlainTextEdit, QPushButton, QTextBrowser,
+    QLabel, QLineEdit, QMenu, QMessageBox, QPlainTextEdit, QPushButton,
     QToolButton, QVBoxLayout, QWidget,
 )
 
 from .assistant_service import AssistantService, CLIENT, Conversation
+from .assistant_widgets import AssistantChat
 from .i18n import tr
-from .xla_demo import TITLE as XLA_DEMO_TITLE, TOUR_ID as XLA_DEMO_ID, XlaDemo
+from .xla_demo import STEPS as XLA_DEMO_STEPS, TITLE as XLA_DEMO_TITLE, TOUR_ID as XLA_DEMO_ID, XlaDemo
 
 ASSETS = Path(__file__).with_name("assets")
 ASSISTANT = ASSETS / "assistant"
@@ -111,20 +111,22 @@ class Assistant:
             self.guide.show_step()
 
     def launch(self):
-        if not self.prefs.value("assistant/xlaDemoSeen", False, type=bool):
+        if not self.prefs.value("assistant/xlaTableDemoSeen", False, type=bool):
             self.open_xla_demo()
 
     def open_xla_demo(self):
+        stack = self.window.table_stack
         if self.demo is None:
-            self.demo = XlaDemo(self.window)
-        if not self.demo.isVisible():
-            self.guide.close()
-            self.demo.steps.setCurrentRow(0)
-            self.demo.show()
-            self.prefs.setValue("assistant/xlaDemoSeen", True)
+            self.demo = XlaDemo(stack)
+            stack.addWidget(self.demo)
+        if self.chat is not None and self.chat.isVisible():
+            self.chat.hide()
+        if not self.guide.demo:
+            self.guide.play_demo(self.demo)
+            self.prefs.setValue("assistant/xlaTableDemoSeen", True)
             self.prefs.sync()
-        self.demo.raise_()
-        self.demo.activateWindow()
+        else:
+            self.guide.card.raise_()
         return True
 
     def record_activity(self, action):
@@ -156,41 +158,10 @@ class Assistant:
         if self.prefs.value("assistant/robot", True, type=bool) and not self.guide.robot.isVisible():
             self.guide.show_robot()
         if self.chat is None:
-            self.chat = QDialog(self.window, Qt.WindowType.Tool)
-            self.chat.setWindowTitle("Assistente IA")
-            self.chat.resize(510, 480)
-            saved = self.prefs.value("assistant/chatGeometry")
-            if saved:
-                self.chat.restoreGeometry(saved)
-            self.chat.finished.connect(lambda: self.prefs.setValue("assistant/chatGeometry", self.chat.saveGeometry()))
-            layout = QVBoxLayout(self.chat)
-            top = QHBoxLayout()
-            for title, action in (("Presentazione", lambda: self.menu().exec(QCursor.pos())),
-                                  ("Impostazioni assistente", self.configure), ("Nuova chat", self.clear)):
-                button = QPushButton(title)
-                button.clicked.connect(action)
-                top.addWidget(button)
-            layout.addLayout(top)
-            self.transcript = QTextBrowser()
-            self.transcript.setOpenExternalLinks(False)
-            self.transcript.setProperty("_no_translate", True)
-            layout.addWidget(self.transcript, 1)
-            self.question = QLineEdit(placeholderText="Scrivi una domanda su CutManager…")
-            self.question.returnPressed.connect(self.send)
-            row = QHBoxLayout()
-            row.addWidget(self.question, 1)
-            self.send_button = QPushButton("Invia")
-            self.send_button.clicked.connect(self.send)
-            row.addWidget(self.send_button)
-            self.cancel_button = QPushButton("Interrompi")
-            self.cancel_button.clicked.connect(self.cancel)
-            self.cancel_button.setEnabled(False)
-            row.addWidget(self.cancel_button)
-            layout.addLayout(row)
-        self.chat.show()
-        self.chat.raise_()
-        self.chat.activateWindow()
-        self.question.setFocus()
+            self.chat = AssistantChat(self)
+            self.question = self.chat.question
+            self.send_button = self.chat.send_button
+        self.chat.appear()
 
     def cancel(self):
         self.license_request = None
@@ -200,19 +171,18 @@ class Assistant:
         self.cancel()
         self.conversation.history.clear()
         if self.chat:
-            self.transcript.clear()
+            self.chat.clear_messages()
 
     def chat_line(self, who, content):
         if self.chat:
-            self.transcript.append(f"<b>{escape(tr(who))}</b><br>{escape(content).replace(chr(10), '<br>')}<br>")
-            self.transcript.verticalScrollBar().setValue(self.transcript.verticalScrollBar().maximum())
+            self.chat.message(who, content)
 
     def active_code(self):
         active = self.window.active_license
         return active.serial if active else ""
 
     def send(self):
-        question = self.question.text().strip()
+        question = self.question.toPlainText().strip()
         if not question or not self.send_button.isEnabled():
             return
         if requests_xla_demo(question):
@@ -244,8 +214,7 @@ class Assistant:
 
     def set_busy(self, active):
         if self.chat:
-            self.send_button.setEnabled(not active)
-            self.cancel_button.setEnabled(active)
+            self.chat.set_busy(active)
 
     def reply(self, answer):
         answer = redact(answer, self.active_code())
@@ -508,6 +477,12 @@ class SpeechBubble(QDialog):
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setStyleSheet("QLabel {color:#212b39; background:transparent; font-size:14px;}")
 
+    def eventFilter(self, source, event):
+        if event.type() in (QEvent.Type.Move, QEvent.Type.Resize) and getattr(self, "host", None):
+            if source is self.parentWidget():
+                QTimer.singleShot(0, self.host.reposition_demo)
+        return super().eventFilter(source, event)
+
     def paintEvent(self, event):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -536,6 +511,8 @@ class Guide:
         self.window = assistant.window
         self.robot = Robot(self)
         self.steps, self.index = [], 0
+        self.demo = None
+        self.robot_before_demo = None
         self.highlight = QFrame(self.window)
         self.highlight.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.highlight.setStyleSheet("QFrame {border: 3px solid #ee3930; border-radius: 4px; background: transparent;}")
@@ -543,7 +520,7 @@ class Guide:
         self.card = SpeechBubble(self.window)
         self.card.setWindowTitle("Presentazione")
         self.card.resize(380, 150)
-        self.card.finished.connect(self.highlight.hide)
+        self.card.finished.connect(self.close)
         layout = QVBoxLayout(self.card)
         layout.setContentsMargins(30, 17, 24, 21)
         layout.setSpacing(7)
@@ -557,15 +534,20 @@ class Guide:
         self.caption_position = 0
         layout.addWidget(self.caption)
         self.count = QLabel()
+        self.count.setStyleSheet("QLabel {color:#5a6573; font-size:9pt;}")
         layout.addWidget(self.count)
         buttons = QHBoxLayout()
         self.back = QPushButton("Indietro")
         self.back.clicked.connect(lambda: self.move_step(-1))
         self.next = QPushButton("Avanti")
-        self.next.clicked.connect(lambda: self.move_step(1))
+        self.next.clicked.connect(self.advance)
         self.stop = QPushButton("Chiudi")
         self.stop.clicked.connect(self.close)
-        for button in (self.back, self.next, self.stop):
+        self.replay = QPushButton("Ripeti")
+        self.replay.setToolTip("Ripeti animazione")
+        self.replay.clicked.connect(self.replay_demo)
+        self.replay.hide()
+        for button in (self.back, self.replay, self.next, self.stop):
             buttons.addWidget(button)
         self.next.setStyleSheet("QPushButton:enabled{background:#ef2525;color:white;border:0;"
                                 "border-radius:11px;padding:5px 12px;font-weight:600;}"
@@ -573,6 +555,39 @@ class Guide:
         layout.addLayout(buttons)
         self.animation = QPropertyAnimation(self.robot, b"pos", self.window)
         self.animation.setEasingCurve(QEasingCurve.Type.InOutCubic)
+        self.card.shortcut = QShortcut(QKeySequence(Qt.Key.Key_Escape), self.card)
+        self.card.shortcut.activated.connect(self.close)
+        self.demo_shortcut = QShortcut(QKeySequence(Qt.Key.Key_Escape), self.window)
+        self.demo_shortcut.setEnabled(False)
+        self.demo_shortcut.activated.connect(self.close)
+        self.card.host = self
+        self.window.installEventFilter(self.card)
+
+    def reposition_demo(self):
+        if self.demo is not None and self.card.isVisible():
+            self.highlight_target(self.demo.canvas)
+            self.place_card(self.demo.canvas, animate=False)
+
+    def play_demo(self, demo):
+        self.close()
+        self.demo = demo
+        self.robot_before_demo = (self.robot.isVisible(), self.robot.pos())
+        self.window.table_stack.setCurrentWidget(demo)
+        self.steps = [{"zona": "preview_demo", "titolo": title, "testo": {"it": text}}
+                      for title, text in XLA_DEMO_STEPS]
+        self.index = 0
+        self.demo_shortcut.setEnabled(True)
+        self.show_step()
+
+    def replay_demo(self):
+        if self.demo is not None:
+            self.demo.replay_manual()
+
+    def advance(self):
+        if self.demo is not None and self.index == len(self.steps) - 1:
+            self.close()
+        else:
+            self.move_step(1)
 
     def show_robot(self):
         self.robot.move(self.assistant.prefs.value("assistant/robotPosition",
@@ -586,6 +601,7 @@ class Guide:
         tours = {tour["id"]: tour for tour in self.assistant.tours}
         if key not in tours:
             return False
+        self.close()
         self.steps = [step for key in tours[key].get("include", [key]) for step in tours[key]["passi"]
                       if self.target(step["zona"]) is not None]
         if not self.steps:
@@ -597,6 +613,7 @@ class Guide:
     def point(self, zone, text):
         if self.target(zone) is None:
             return False
+        self.close()
         self.steps, self.index = [{"zona": zone, "testo": {"en": text}}], 0
         self.show_step()
         return True
@@ -610,32 +627,54 @@ class Guide:
             return
         if self.window.sidebar.isAncestorOf(target):
             self.window.sidebar.ensureWidgetVisible(target, 0, 10)
-        top_left = target.mapTo(self.window, QPoint())
-        self.highlight.setGeometry(top_left.x() - 2, top_left.y() - 2, target.width() + 4, target.height() + 4)
-        self.highlight.show()
-        self.highlight.raise_()
-        self.caption_text = self.assistant.localized(step["testo"])
+        self.highlight_target(target)
+        if self.demo is not None:
+            self.demo.show_step(self.index)
+        self.caption_text = tr(step["testo"]["it"]) if self.demo is not None else self.assistant.localized(step["testo"])
         self.caption.setText(self.caption_text)
         self.caption.setMinimumHeight(self.caption.heightForWidth(self.caption.width()))
         self.caption_position = 0
         self.caption.setText("")
         self.typer.start()
-        self.count.setText(f"{self.index+1} / {len(self.steps)}")
+        count = f"{self.index+1} / {len(self.steps)}"
+        self.count.setText(f"{tr(step['titolo'])} · {count}" if self.demo is not None else count)
         self.back.setEnabled(self.index > 0)
-        self.next.setEnabled(self.index + 1 < len(self.steps))
-        pos = target.mapToGlobal(QPoint(min(target.width(), 240), min(35, target.height())))
-        screen = target.screen().availableGeometry()
-        x = min(max(pos.x()+72, screen.left()), screen.right()-self.card.width())
-        y = min(max(pos.y(), screen.top()), screen.bottom()-self.card.height()-30)
+        self.next.setEnabled(self.demo is not None or self.index + 1 < len(self.steps))
+        self.next.setText(tr("Fine" if self.demo is not None and self.index + 1 == len(self.steps) else "Avanti"))
+        self.replay.setVisible(self.demo is not None and self.index == 6)
+        self.place_card(target)
+        if self.demo is not None:
+            QTimer.singleShot(0, self.reposition_demo)
+
+    def highlight_target(self, target):
+        top_left = target.mapTo(self.window, QPoint())
+        self.highlight.setGeometry(top_left.x() - 2, top_left.y() - 2, target.width() + 4, target.height() + 4)
+        self.highlight.show()
+        self.highlight.raise_()
+
+    def place_card(self, target, animate=True):
         self.card.adjustSize()
+        screen = target.screen().availableGeometry()
+        if self.demo is not None:
+            corner = self.window.table.mapToGlobal(QPoint(self.window.table.width(), 18))
+            x, y = corner.x() - self.card.width() - 8, corner.y()
+        else:
+            pos = target.mapToGlobal(QPoint(min(target.width(), 240), min(35, target.height())))
+            x, y = pos.x() + 72, pos.y()
+        x = min(max(x, screen.left()), screen.right() - self.card.width())
+        y = min(max(y, screen.top()), screen.bottom() - self.card.height() - 30)
         self.card.move(x, y)
         self.card.show()
-        if self.assistant.prefs.value("assistant/robot", True, type=bool):
+        if self.demo is not None or self.assistant.prefs.value("assistant/robot", True, type=bool):
             if not self.robot.isVisible():
                 self.show_robot()
             self.animation.stop()
-            self.animation.setStartValue(self.robot.pos())
             target_position = QPoint(max(screen.left(), x-132), y-15)
+            if not animate:
+                self.robot.move(target_position)
+                self.card.raise_()
+                return
+            self.animation.setStartValue(self.robot.pos())
             distance = (target_position - self.robot.pos()).manhattanLength()
             self.animation.setDuration(max(350, min(950, distance)))
             self.animation.setEndValue(target_position)
@@ -656,3 +695,12 @@ class Guide:
         self.animation.stop()
         self.card.hide()
         self.highlight.hide()
+        if self.demo is not None:
+            self.demo.animation.stop()
+            self.demo = None
+            self.demo_shortcut.setEnabled(False)
+            self.window.table_stack.setCurrentIndex(0)
+            was_visible, position = self.robot_before_demo
+            self.robot.move(position)
+            self.robot.setVisible(was_visible)
+            self.robot_before_demo = None

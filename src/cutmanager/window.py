@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox,
     QFileDialog, QFormLayout, QFrame, QGraphicsScene, QGraphicsView,
     QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit,
-    QPushButton, QSlider, QSpinBox, QSplitter, QTableWidget,
+    QPushButton, QSlider, QSpinBox, QSplitter, QStackedWidget, QTableWidget,
     QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
@@ -477,7 +477,9 @@ class Window(QMainWindow):
             self.changed()
 
     def center(self):
+        self.table_stack = QStackedWidget(self)
         widget = QWidget()
+        self.table_stack.addWidget(widget)
         layout = QVBoxLayout(widget)
         layout.setContentsMargins(4, 4, 4, 4)
         self.view = Preview(self)
@@ -507,7 +509,7 @@ class Window(QMainWindow):
         self.view.zoom_changed.connect(self.sync_zoom)
         self.sync_zoom()
         layout.addLayout(bar)
-        return widget
+        return self.table_stack
 
     def queue_zoom(self, level):
         self.zoom_text.setText(f"{round(100 * 2 ** (level / 100))}%")
@@ -1461,8 +1463,6 @@ class Window(QMainWindow):
         self.cancel_table_drag()
         self.save_workspace()
         self.assistant.cancel()
-        if self.assistant.demo is not None:
-            self.assistant.demo.close()
         self.assistant.guide.close()
         self.assistant.guide.robot.hide()
         self.pool.shutdown(wait=False, cancel_futures=True)

@@ -1,6 +1,8 @@
 from PySide6.QtCore import QRect, QSize, Qt
-from PySide6.QtGui import QIcon, QPainter, QPixmap
+from PySide6.QtGui import QPainter, QPixmap
 from PySide6.QtWidgets import QHBoxLayout, QMenu, QStyle, QStyleOptionFocusRect, QToolButton, QWidget
+
+from .assistant_widgets import assistant_icon
 
 
 class ArtworkButton(QToolButton):
@@ -54,12 +56,13 @@ class XojoToolbar(QWidget):
             layout.addWidget(ArtworkButton(path, key, label, action))
         help_button = QToolButton(objectName="guide_assistant")
         help_button.setText("Assistente IA")
+        help_button.setAccessibleName("Assistente IA")
         help_button.setToolTip("Assistente IA (F1)")
-        help_button.setIcon(QIcon(str(path.parent / "assistant" / "robot.svg")))
-        help_button.setIconSize(QSize(32, 32))
-        help_button.setFixedHeight(52)
+        help_button.setIcon(assistant_icon())
+        help_button.setIconSize(QSize(38, 38))
+        help_button.setFixedSize(72, 70)
         help_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        help_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        help_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
         help_button.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
         help_button.setStyleSheet("QToolButton {color:#202020; background:transparent; padding:3px 7px;}"
                                   "QToolButton:hover {background:rgba(255,255,255,90);}"
@@ -68,7 +71,9 @@ class XojoToolbar(QWidget):
         menu = QMenu(help_button)
         menu.aboutToShow.connect(lambda: assistant_menu(menu))
         help_button.setMenu(menu)
-        layout.addSpacing(12)
+        help_button.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        help_button.customContextMenuRequested.connect(lambda point: menu.exec(help_button.mapToGlobal(point)))
+        layout.addSpacing(10)
         layout.addWidget(help_button)
         layout.addStretch()
 

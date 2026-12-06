@@ -1778,5 +1778,45 @@
     "pt": "Abri a demonstração Fotoba XLA.",
     "zh_CN": "已打开 Fotoba XLA 演示。",
     "ja": "Fotoba XLA デモを開きました。"
+  },
+  "Assistente · CutManager": {
+    "it": "Assistente · CutManager",
+    "en": "Assistant · CutManager",
+    "es": "Asistente · CutManager",
+    "de": "Assistent · CutManager",
+    "fr": "Assistant · CutManager",
+    "pt": "Assistente · CutManager",
+    "zh_CN": "助手 · CutManager",
+    "ja": "アシスタント · CutManager"
+  },
+  "Sto pensando": {
+    "it": "Sto pensando",
+    "en": "Thinking",
+    "es": "Pensando",
+    "de": "Ich denke nach",
+    "fr": "Réflexion",
+    "pt": "A pensar",
+    "zh_CN": "正在思考",
+    "ja": "考え中"
+  },
+  "Nuova conversazione": {
+    "it": "Nuova conversazione",
+    "en": "New conversation",
+    "es": "Nueva conversación",
+    "de": "Neues Gespräch",
+    "fr": "Nouvelle conversation",
+    "pt": "Nova conversa",
+    "zh_CN": "新对话",
+    "ja": "新しい会話"
+  },
+  "Scrivi una domanda… (Invio per inviare, Maiusc+Invio per andare a capo)": {
+    "it": "Scrivi una domanda… (Invio per inviare, Maiusc+Invio per andare a capo)",
+    "en": "Ask a question… (Enter to send, Shift+Enter for a new line)",
+    "es": "Escribe una pregunta… (Intro para enviar, Mayús+Intro para otra línea)",
+    "de": "Frage eingeben… (Eingabe zum Senden, Umschalt+Eingabe für einen Zeilenumbruch)",
+    "fr": "Posez une question… (Entrée pour envoyer, Maj+Entrée pour un saut de ligne)",
+    "pt": "Escreva uma pergunta… (Enter para enviar, Shift+Enter para uma nova linha)",
+    "zh_CN": "输入问题…（Enter 发送，Shift+Enter 换行）",
+    "ja": "質問を入力…（Enter で送信、Shift+Enter で改行）"
   }
 }

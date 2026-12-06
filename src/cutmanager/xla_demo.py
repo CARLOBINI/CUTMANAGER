@@ -1,21 +1,15 @@
 from dataclasses import replace
-from pathlib import Path
 
-from PySide6.QtCore import QEasingCurve, QPointF, QRectF, Qt, QVariantAnimation
-from PySide6.QtGui import QBrush, QColor, QFont, QIcon, QPainter, QPen
-from PySide6.QtWidgets import (
-    QDialog, QGraphicsScene, QGraphicsView, QHBoxLayout, QLabel, QListWidget,
-    QPushButton, QVBoxLayout,
-)
+from PySide6.QtCore import QEasingCurve, QPointF, QRectF, Qt, QTimer, QVariantAnimation
+from PySide6.QtGui import QBrush, QColor, QFont, QPainter, QPen
+from PySide6.QtWidgets import QGraphicsScene, QGraphicsView, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
 from .i18n import tr
 from .layout import (
     Asset, Settings, XLA_BARCODE_HEIGHT, XLA_BARCODE_WIDTH, impose, marks_for, row_constraints,
 )
 from .table_drag import SheetDrag
-from .ui_state import remember_dialog
 
-ASSETS = Path(__file__).with_name("assets")
 TOUR_ID = "dimostrazione_xla"
 TITLE = "Dimostrazione Fotoba XLA"
 STEPS = (
@@ -74,16 +68,19 @@ class DemoCanvas(QGraphicsView):
         self.setMinimumSize(475, 390)
         self.setBackgroundBrush(QColor("#c8c8c8"))
         self.setRenderHint(QPainter.RenderHint.Antialiasing)
+        self.setTransformationAnchor(QGraphicsView.ViewportAnchor.NoAnchor)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
         self.fit()
+        QTimer.singleShot(0, self.fit)
 
     def fit(self):
         if not self.sceneRect().isEmpty():
             self.fitInView(self.sceneRect(), Qt.AspectRatioMode.KeepAspectRatio)
+            self.centerOn(self.sceneRect().center())
 
     def draw(self, sheet, settings, *, omit=None, target=None, height=None, guide=None):
         scene = self.scene()
@@ -157,87 +154,35 @@ class DemoCanvas(QGraphicsView):
         return rect
 
 
-class XlaDemo(QDialog):
-    def __init__(self, owner):
-        super().__init__(owner, Qt.WindowType.Window)
-        self.setWindowTitle("Assistente CutManager · Fotoba XLA Series")
-        self.setWindowIcon(QIcon(str(ASSETS / "assistant" / "robot.svg")))
-        self.resize(1060, 670)
-        remember_dialog(self, owner.prefs, "xlaDemo")
-        self.setStyleSheet("""
-            QDialog {background:#f4f4f4;}
-            QListWidget {background:white; border:1px solid #c9c9c9;}
-            QListWidget::item {padding:8px;}
-            QListWidget::item:selected {background:#e2eefb; color:#152b44;}
-            QLabel#demoHeading {font-size:21px; font-weight:700; color:#23272d;}
-            QLabel#demoExplanation {background:white; border:1px solid #d5d5d5; border-radius:5px;
-                                    padding:12px; color:#282c32;}
-        """)
-        root = QVBoxLayout(self)
-        heading = QLabel("Fotoba XLA Series", objectName="demoHeading")
-        root.addWidget(heading)
-        root.addWidget(QLabel("Ingombri di esempio"))
-        middle = QHBoxLayout()
-        self.steps = QListWidget()
-        self.steps.setFixedWidth(205)
-        self.steps.setAccessibleName("Passi della dimostrazione")
-        middle.addWidget(self.steps)
+class XlaDemo(QWidget):
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.setObjectName("xlaDemoTable")
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
         self.canvas = DemoCanvas()
-        middle.addWidget(self.canvas, 1)
-        root.addLayout(middle, 1)
-        self.explanation = QLabel(objectName="demoExplanation", wordWrap=True)
-        self.explanation.setMinimumHeight(61)
-        root.addWidget(self.explanation)
+        self.canvas.setMinimumSize(0, 0)
+        self.canvas.setObjectName("guide_preview_demo")
+        layout.addWidget(self.canvas, 1)
         bottom = QHBoxLayout()
+        label = QLabel("Dimostrazione Fotoba XLA")
+        label.setStyleSheet("font-weight:600; color:#203e58; padding:4px;")
+        bottom.addWidget(label)
         self.info = QLabel()
         bottom.addWidget(self.info)
+        bottom.addStretch()
         self.cue = QLabel()
         self.cue.setStyleSheet("color:#135688; font-weight:600; padding-left:8px;")
         bottom.addWidget(self.cue)
-        bottom.addStretch()
-        self.replay = QPushButton("Ripeti animazione")
-        self.back = QPushButton("Indietro")
-        self.next = QPushButton("Avanti")
-        close = QPushButton("Chiudi")
-        for control in (self.replay, self.back, self.next, close):
-            bottom.addWidget(control)
-        root.addLayout(bottom)
+        layout.addLayout(bottom)
 
         self.animation = QVariantAnimation(self, duration=4450, startValue=0., endValue=1.)
         self.animation.setEasingCurve(QEasingCurve.Type.Linear)
         self.animation.valueChanged.connect(self.animate_manual)
-        self.replay.clicked.connect(self.replay_manual)
-        self.back.clicked.connect(lambda: self.steps.setCurrentRow(self.steps.currentRow() - 1))
-        self.next.clicked.connect(self.advance)
-        close.clicked.connect(self.close)
-        self.steps.currentRowChanged.connect(self.show_step)
-        owner.language.changed.connect(self.localize)
-        self.localize()
-
-    def localize(self):
-        current = max(0, self.steps.currentRow())
-        self.steps.blockSignals(True)
-        self.steps.clear()
-        self.steps.addItems([tr(name) for name, _ in STEPS])
-        self.steps.setCurrentRow(current)
-        self.steps.blockSignals(False)
-        self.show_step(current)
-
-    def advance(self):
-        if self.steps.currentRow() == len(STEPS) - 1:
-            self.close()
-        else:
-            self.steps.setCurrentRow(self.steps.currentRow() + 1)
 
     def show_step(self, index):
-        if not 0 <= index < len(STEPS):
-            return
         self.animation.stop()
-        self.back.setEnabled(index > 0)
-        self.next.setText(tr("Fine" if index == len(STEPS) - 1 else "Avanti"))
-        self.replay.setVisible(index == 6)
         self.cue.setVisible(index == 6)
-        self.explanation.setText(tr(STEPS[index][1]))
         assets, self.settings = demo_case(index)
         self.sheet, = impose(assets, self.settings)
         self.canvas.draw(self.sheet, self.settings, guide={0: "setup", 5: "marks"}.get(index))
