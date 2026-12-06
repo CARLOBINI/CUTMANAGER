@@ -43,14 +43,14 @@ class ArtworkButton(QToolButton):
 
 
 class XojoToolbar(QWidget):
-    def __init__(self, path, left, right, assistant, assistant_menu):
+    def __init__(self, path, actions, assistant, assistant_menu):
         super().__init__()
         self.background = QPixmap(str(path / "toolUp.png"))
         self.setFixedHeight(85)
         layout = QHBoxLayout(self)
         layout.setContentsMargins(10, 0, 2, 15)
         layout.setSpacing(3)
-        for key, label, action in left:
+        for key, label, action in actions:
             layout.addWidget(ArtworkButton(path, key, label, action))
         help_button = QPushButton("[Click for Help]", objectName="guide_assistant")
         help_button.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -62,8 +62,6 @@ class XojoToolbar(QWidget):
         layout.addSpacing(20)
         layout.addWidget(help_button, alignment=Qt.AlignmentFlag.AlignBottom)
         layout.addStretch()
-        for key, label, action in right:
-            layout.addWidget(ArtworkButton(path, key, label, action))
 
     def paintEvent(self, event):
         painter = QPainter(self)

@@ -29,6 +29,25 @@ class LayoutTest(unittest.TestCase):
         self.assertEqual([len(page.frames) for page in pages], [1, 1, 1, 1])
         self.assertTrue(all(page.height == 180 for page in pages))
 
+    def test_automatic_roll_over_ten_metres_exports_as_one_sheet(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = root / "subject.png"
+            Image.new("RGB", (20, 32)).save(source)
+            subject = Asset(str(source), 0, 100, 160, copies=80)
+            settings = Settings(width=145, height=180, keep_orientation=True, barcode=False)
+            sheet, = impose([subject], settings)
+            self.assertEqual(len(sheet.rows), 80)
+            self.assertEqual(len(sheet.frames), 80)
+            self.assertGreater(sheet.height, 10000)
+            self.assertAlmostEqual(sheet.height, sheet.rows[-1][0].y + 160 + settings.bottom + 14)
+            output = root / "roll.pdf"
+            export(output, [sheet], settings)
+            with Pdf.open(output) as doc:
+                page, = doc.pages
+                self.assertAlmostEqual(float(page.MediaBox[3]) * float(page.UserUnit) * 25.4 / 72,
+                                       sheet.height, places=2)
+
     def test_native_pdf_forms_spot_and_raster(self):
         with TemporaryDirectory() as folder:
             root = Path(folder)

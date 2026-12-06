@@ -1368,5 +1368,55 @@
     "pt": "Refazer",
     "zh_CN": "重做",
     "ja": "やり直す"
+  },
+  "Larghezza": {
+    "it": "Larghezza",
+    "en": "Width",
+    "es": "Anchura",
+    "de": "Breite",
+    "fr": "Largeur",
+    "pt": "Largura",
+    "zh_CN": "宽度",
+    "ja": "幅"
+  },
+  "Altezza": {
+    "it": "Altezza",
+    "en": "Height",
+    "es": "Altura",
+    "de": "Höhe",
+    "fr": "Hauteur",
+    "pt": "Altura",
+    "zh_CN": "高度",
+    "ja": "高さ"
+  },
+  "Nessun foglio": {
+    "it": "Nessun foglio",
+    "en": "No sheet",
+    "es": "Ninguna hoja",
+    "de": "Kein Bogen",
+    "fr": "Aucune feuille",
+    "pt": "Sem folha",
+    "zh_CN": "无版面",
+    "ja": "シートなし"
+  },
+  "Foglio impaginato.": {
+    "it": "Foglio impaginato.",
+    "en": "Sheet laid out.",
+    "es": "Hoja montada.",
+    "de": "Bogen angeordnet.",
+    "fr": "Feuille imposée.",
+    "pt": "Folha montada.",
+    "zh_CN": "版面已排好。",
+    "ja": "シートを面付けしました。"
+  },
+  "Foglio · %1 copie": {
+    "it": "Foglio · %1 copie",
+    "en": "Sheet · %1 copies",
+    "es": "Hoja · %1 copias",
+    "de": "Bogen · %1 Kopien",
+    "fr": "Feuille · %1 copies",
+    "pt": "Folha · %1 cópias",
+    "zh_CN": "版面 · %1 份",
+    "ja": "シート · %1 部"
   }
 }

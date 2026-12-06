@@ -34,9 +34,9 @@ sorgenti e impostazioni.
 
 I sei pannelli riprendono l’ordine e le intestazioni di `BaseOP(0…5)`. Lo stato
 aperto/chiuso si conserva tra gli avvii. Le misure della spalla sono in cm, con
-White Gap in mm. L’altezza automatica mostra la misura calcolata.
+White Gap in mm. Il tavolo e l’export usano un foglio continuo con altezza calcolata. Il cursore Zoom cambia l’ingrandimento e Adatta inquadra il foglio intero.
 
-- **Image Filter**: area fissa o automatica, formati, quattro margini, passi,
+- **Image Filter**: larghezza confermata con Invio o uscita dal campo, formati, quattro margini, passi,
   altezza minima, destinazione e normalizzazione PDF opzionale via Ghostscript.
 - **Impose**: formato fisso, originale, tolleranza anche automatica, lista formati
   e overflow, direzione, riferimenti duplex, abbondanza Mirror/Pixel/Fit, Spot

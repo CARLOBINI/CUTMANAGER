@@ -4,18 +4,19 @@ from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, replace
 import json
+from math import ceil, log2
 from pathlib import Path
 import sys
 from time import monotonic
 
 from PIL.ImageQt import ImageQt
-from PySide6.QtCore import QMarginsF, QRectF, QSettings, QSize, Qt, QTimer
+from PySide6.QtCore import QMarginsF, QRectF, QSettings, QSignalBlocker, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QBrush, QColor, QFont, QIcon, QKeySequence, QPainter, QPen, QPixmap, QTransform, QUndoCommand, QUndoStack
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox,
     QFileDialog, QFormLayout, QFrame, QGraphicsScene, QGraphicsView,
     QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit,
-    QPushButton, QSpinBox, QSplitter, QTableWidget,
+    QPushButton, QSlider, QSpinBox, QSplitter, QTableWidget,
     QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
@@ -44,6 +45,9 @@ QLabel#sheetInfo { padding:5px; background:#ddd; }
 
 
 class Preview(QGraphicsView):
+    zoom_changed = Signal()
+    min_zoom = -200
+
     def __init__(self):
         super().__init__()
         self.setScene(QGraphicsScene(self))
@@ -52,26 +56,70 @@ class Preview(QGraphicsView):
         self.setRenderHints(QPainter.RenderHint.Antialiasing |
                             QPainter.RenderHint.SmoothPixmapTransform)
         self.setDragMode(QGraphicsView.DragMode.ScrollHandDrag)
-        self.setTransformationAnchor(QGraphicsView.ViewportAnchor.AnchorUnderMouse)
-        self.auto_fit = True
+        self.setTransformationAnchor(QGraphicsView.ViewportAnchor.NoAnchor)
+        self.sheet_rect = QRectF()
+        self.reverse = False
+        self.fit_scale = 1.
+        self.zoom = 0
+        self.max_zoom = 400
 
-    def fit_page(self):
-        self.auto_fit = True
-        self.setTransform(QTransform().rotate(180 if self.property("reverse") else 0))
-        if not self.sceneRect().isEmpty():
-            self.fitInView(self.sceneRect(), Qt.AspectRatioMode.KeepAspectRatio)
+    def set_sheet(self, rect, reverse=False):
+        if rect == self.sheet_rect and reverse == self.reverse:
+            return
+        center = self.mapToScene(self.viewport().rect().center())
+        self.sheet_rect, self.reverse = rect, reverse
+        self.setSceneRect(rect)
+        self.update_scale(center)
+
+    def update_scale(self, center):
+        if self.sheet_rect.isEmpty():
+            self.zoom = 0
+        else:
+            size = self.maximumViewportSize()
+            self.fit_scale = min(max(1, size.width() - 4) / self.sheet_rect.width(),
+                                 max(1, size.height() - 4) / self.sheet_rect.height())
+            # Tall rolls still need enough magnification to inspect individual marks.
+            self.max_zoom = max(400, ceil(100 * log2(2 / self.fit_scale)))
+            self.zoom = min(self.zoom, self.max_zoom)
+            self.apply_transform(self.sheet_rect.center() if self.zoom == 0 else center)
+        self.zoom_changed.emit()
+
+    def apply_transform(self, center):
+        scale = self.fit_scale * 2 ** (self.zoom / 100)
+        self.setTransform(QTransform().scale(scale, scale).rotate(180 if self.reverse else 0))
+        self.centerOn(center)
+
+    def set_zoom(self, level, point=None):
+        if self.sheet_rect.isEmpty():
+            return
+        level = max(self.min_zoom, min(self.max_zoom, level))
+        if level == self.zoom:
+            return
+        middle = self.viewport().rect().center()
+        center = self.mapToScene(middle)
+        anchor = self.mapToScene(point) if point is not None else None
+        self.zoom = level
+        self.apply_transform(center if level else self.sheet_rect.center())
+        if anchor is not None:
+            self.centerOn(self.mapToScene(middle) + anchor - self.mapToScene(point))
+        self.zoom_changed.emit()
+
+    def fit_sheet(self):
+        if not self.sheet_rect.isEmpty():
+            self.zoom = 0
+            self.update_scale(self.sheet_rect.center())
 
     def resizeEvent(self, event):
+        center = self.mapToScene(self.viewport().rect().center())
         super().resizeEvent(event)
-        if self.auto_fit:
-            self.fit_page()
+        self.update_scale(center)
 
     def wheelEvent(self, event):
         if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
-            self.auto_fit = False
-            factor = 1.18 if event.angleDelta().y() > 0 else 1 / 1.18
-            if 0.02 < self.transform().m11() * factor < 80:
-                self.scale(factor, factor)
+            steps = event.angleDelta().y() or event.pixelDelta().y()
+            if steps:
+                delta = round(steps / 5) or (1 if steps > 0 else -1)
+                self.set_zoom(self.zoom + delta, event.position().toPoint())
             event.accept()
         else:
             super().wheelEvent(event)
@@ -206,15 +254,8 @@ class Window(QMainWindow):
     def toolbar(self):
         return XojoToolbar(ASSETS / "toolbar", (
             ("open", "Apri file", self.choose_files),
-            ("hotfolder", "Hot folder", self.configure_hot_folder),
-            ("panels", "Apri con pannelli", None),
-            ("destination", "Destinazione", self.choose_destination),
             ("preview", "Anteprima", self.refresh_preview),
             ("export", "Esporta", self.choose_export),
-        ), (
-            ("report", "Rapporto", self.show_report),
-            ("tile", "Tiling / Mosaic", None),
-            ("home", "Preferenze output", lambda: self.sidebar.output_dialog()),
         ), self.assistant_from_toolbar, self.assistant_menu_from_toolbar)
 
     def assistant_from_toolbar(self):
@@ -235,6 +276,7 @@ class Window(QMainWindow):
             action.setShortcut(shortcut)
             action.triggered.connect(handler)
             menu.addAction(action)
+        menu.addAction("Rapporto", self.show_report)
         edit = self.menuBar().addMenu("&Modifica")
         undo = edit.addAction("Annulla modifica", self.edit_history.undo)
         undo.setShortcuts(QKeySequence.StandardKey.Undo)
@@ -308,18 +350,49 @@ class Window(QMainWindow):
         self.view.setObjectName("guide_preview")
         layout.addWidget(self.view, 1)
         bar = QHBoxLayout()
-        self.sheet_info = QLabel("Nessuna pagina", objectName="sheetInfo")
+        self.sheet_info = QLabel("Nessun foglio", objectName="sheetInfo")
         bar.addWidget(self.sheet_info, 1)
-        self.page_number = QSpinBox()
-        self.page_number.setRange(1, 1)
-        self.page_number.valueChanged.connect(self.zoom_fit)
-        bar.addWidget(QLabel("Pagina"))
-        bar.addWidget(self.page_number)
+        bar.addWidget(QLabel("Zoom"))
+        self.zoom_slider = QSlider(Qt.Orientation.Horizontal)
+        self.zoom_slider.setAccessibleName("Zoom")
+        self.zoom_slider.setFixedWidth(126)
+        self.zoom_slider.setSingleStep(5)
+        self.zoom_slider.setPageStep(25)
+        self.zoom_timer = QTimer(self, singleShot=True, interval=16)
+        self.zoom_timer.timeout.connect(lambda: self.view.set_zoom(self.zoom_slider.value()))
+        self.zoom_slider.valueChanged.connect(self.queue_zoom)
+        self.zoom_slider.sliderReleased.connect(self.apply_pending_zoom)
+        bar.addWidget(self.zoom_slider)
+        self.zoom_text = QLabel()
+        self.zoom_text.setMinimumWidth(55)
+        self.zoom_text.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        bar.addWidget(self.zoom_text)
         zoom = QPushButton("Adatta")
         zoom.clicked.connect(self.zoom_fit)
         bar.addWidget(zoom)
+        self.view.zoom_changed.connect(self.sync_zoom)
+        self.sync_zoom()
         layout.addLayout(bar)
         return widget
+
+    def queue_zoom(self, level):
+        self.zoom_text.setText(f"{round(100 * 2 ** (level / 100))}%")
+        if not self.zoom_timer.isActive():
+            self.zoom_timer.start()
+
+    def apply_pending_zoom(self):
+        self.zoom_timer.stop()
+        self.view.set_zoom(self.zoom_slider.value())
+
+    def sync_zoom(self):
+        present = not self.view.sheet_rect.isEmpty()
+        if self.zoom_timer.isActive() and present:
+            return
+        with QSignalBlocker(self.zoom_slider):
+            self.zoom_slider.setRange(self.view.min_zoom, self.view.max_zoom)
+            self.zoom_slider.setValue(self.view.zoom)
+        self.zoom_slider.setEnabled(present)
+        self.zoom_text.setText(f"{round(100 * 2 ** (self.view.zoom / 100))}%" if present else "—")
 
     def file_panel(self):
         widget = QWidget()
@@ -495,50 +568,58 @@ class Window(QMainWindow):
         try:
             s = self.settings()
         except ValueError as exc:
-            self.statusBar().showMessage(str(exc))
+            self.plan_failed(version, exc)
             return
         assets = tuple(self.assets)
         self.run_job("Calcolo impaginazione…", lambda: impose(assets, s),
                      lambda sheets: self.show_plan(version, sheets, s),
-                     on_error=lambda exc: self.statusBar().showMessage(str(exc)) if version == self.revision else None)
+                     on_error=lambda exc: self.plan_failed(version, exc))
+
+    def plan_failed(self, version, error):
+        if version != self.revision:
+            return
+        self.sheets = []
+        self.sidebar.shown_height(0)
+        self.paint_sheet()
+        self.statusBar().showMessage(tr(str(error)))
 
     def show_plan(self, version, sheets, settings):
         if version != self.revision:
             return
         self.sheets, self.shown_settings = sheets, settings
-        self.assistant.record_activity({"azione": "impaginazione", "pagine": len(sheets)})
+        self.assistant.record_activity({"azione": "impaginazione", "foglio": bool(sheets)})
         self.sidebar.shown_height(sheets[0].height if sheets else 0)
-        self.page_number.blockSignals(True)
-        self.page_number.setMaximum(max(1, len(sheets)))
-        self.page_number.blockSignals(False)
+        self.paint_sheet()
         if not self.monitor.isActive() or self.sidebar.hot_preview.isChecked():
-            self.zoom_fit()
-        else:
-            self.paint_sheet()
-        self.statusBar().showMessage(tr("%1 pagine impaginate.", len(sheets)) if sheets else tr("Apri file per iniziare."))
+            self.load_previews()
+            self.load_xla_preview()
+        self.statusBar().showMessage(tr("Foglio impaginato.") if sheets else tr("Apri file per iniziare."))
 
     def paint_sheet(self):
         scene = self.view.scene()
         scene.clear()
         if not self.sheets:
-            self.sheet_info.setText(tr("Nessuna pagina"))
-            scene.setSceneRect(QRectF())
+            self.sheet_info.setText(tr("Nessun foglio"))
+            self.view.set_sheet(QRectF())
             return
         s = self.shown_settings
-        sheet = self.sheets[self.page_number.value() - 1]
-        self.view.setProperty("reverse", s.reverse)
+        sheet = self.sheets[0]
         rect = QRectF(0, 0, sheet.width, sheet.height)
         none = QPen(Qt.PenStyle.NoPen)
         scene.addRect(rect, none, QBrush(Qt.GlobalColor.white))
-        scene.setSceneRect(rect.marginsAdded(QMarginsF(9, 9, 9, 9)))
+        self.view.set_sheet(rect.marginsAdded(QMarginsF(9, 9, 9, 9)), s.reverse)
         selected = {self.assets[i] for i in self.selection() if i < len(self.assets)}
+        rotated = {}
         for frame in sheet.frames:
             key = (frame.asset.path, frame.asset.page, s.normalize_pdf)
             clip = scene.addRect(frame.x, frame.y, frame.w, frame.h, none, QBrush(QColor("#ededed")))
             clip.setFlag(clip.GraphicsItemFlag.ItemClipsChildrenToShape)
             pix = self.cache.get(key)
             if pix is not None and not pix.isNull():
-                display = pix.transformed(QTransform().rotate(frame.rotation))
+                rotation_key = (key, frame.rotation)
+                if rotation_key not in rotated:
+                    rotated[rotation_key] = pix.transformed(QTransform().rotate(frame.rotation)) if frame.rotation else pix
+                display = rotated[rotation_key]
                 for rect, area, flip_x, flip_y in image_tiles(frame, s):
                     x, y, w, h = rect
                     container = scene.addRect(*area, none, QBrush())
@@ -608,7 +689,7 @@ class Window(QMainWindow):
         if not self.sheets or self.barcode_busy or not xla_enabled(self.shown_settings):
             return
         s = self.shown_settings
-        page = self.sheets[self.page_number.value() - 1]
+        page = self.sheets[0]
         _, codes = marks_for(page, s)
         unique = {barcode_key(code, s): code for code in codes if xla_placement_fits(page, code)}
         incoming = [(key, code) for key, code in unique.items() if key not in self.barcode_cache][:6]
@@ -644,12 +725,14 @@ class Window(QMainWindow):
     def refresh_preview(self):
         for key in [key for key, value in self.barcode_cache.items() if isinstance(value, str)]:
             del self.barcode_cache[key]
-        self.zoom_fit()
+        self.paint_sheet()
+        self.load_previews()
+        self.load_xla_preview()
 
     def load_previews(self):
         if not self.sheets or self.thumb_busy:
             return
-        sheet = self.sheets[self.page_number.value() - 1]
+        sheet = self.sheets[0]
         current = sorted({(f.asset.path, f.asset.page, self.shown_settings.normalize_pdf) for f in sheet.frames})[:160]
         keys = [key for key in current if key not in self.cache]
         if not keys:
@@ -679,11 +762,9 @@ class Window(QMainWindow):
         self.paint_sheet()
         self.load_previews()
 
-    def zoom_fit(self, *_):
-        self.paint_sheet()
-        self.load_previews()
-        self.load_xla_preview()
-        self.view.fit_page()
+    def zoom_fit(self):
+        self.zoom_timer.stop()
+        self.view.fit_sheet()
 
 
 
@@ -769,13 +850,13 @@ class Window(QMainWindow):
         if not self.sheets:
             return
         lines = []
-        for i, sheet in enumerate(self.sheets, 1):
-            lines.append(f"Pagina {i} · {sheet.width:g} × {sheet.height:g} mm")
+        for sheet in self.sheets:
+            lines.append(f"Foglio · {sheet.width:g} × {sheet.height:g} mm")
             for row, frames in enumerate(sheet.rows, 1):
                 lines.append(f"  Riga {row} · " + " / ".join(f.asset.title for f in frames))
         message = QMessageBox(self)
         message.setWindowTitle("Rapporto montaggio")
-        message.setText(f"{len(self.sheets)} pagine · {sum(len(s.frames) for s in self.sheets)} copie")
+        message.setText(tr("Foglio · %1 copie", len(self.sheets[0].frames)))
         message.setDetailedText("\n".join(lines))
         message.exec()
 

@@ -227,7 +227,7 @@ def _impose(assets, s):
     gap_y += extra
     footer = (0 if not fotoba or s.omit_last else 14) + extra + pad
     width = s.width - left - right
-    height = 10000 if s.automatic_height else s.height
+    height = float("inf") if s.automatic_height else s.height
     if width <= 0 or height <= top + s.bottom + footer or s.width > 10000:
         raise ValueError("L'area di lavoro è insufficiente dopo margini e marche.")
     variants = []
@@ -254,7 +254,7 @@ def _impose(assets, s):
 
     def finish():
         end = max(f.y + f.h for f in sheet.frames) + footer + s.bottom
-        sheet.height = min(height, max(s.minimum_height, end)) if s.automatic_height else height
+        sheet.height = max(s.minimum_height, end) if s.automatic_height else height
         if s.column_first:
             transpose_subjects(sheet)
         sheets.append(sheet)

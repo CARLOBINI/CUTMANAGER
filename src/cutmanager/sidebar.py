@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import replace
 from pathlib import Path
 
-from PySide6.QtCore import QRect, Qt, Signal
+from PySide6.QtCore import QLocale, QRect, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPixmap
 from PySide6.QtWidgets import (
     QButtonGroup, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox,
@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
 from .layout import Settings, formats_from_text
 
 ASSETS = Path(__file__).with_name("assets")
-CM_FIELDS = {"width", "height", "minimum_height", "top", "bottom", "left", "right",
+CM_FIELDS = {"width", "minimum_height", "top", "bottom", "left", "right",
              "gap_x", "gap_y", "format_width", "format_height", "tolerance", "mark_size", "gera_size"}
 INDEX_FIELDS = ("label", "label_height", "label_outside", "index_band", "index_side",
                 "index_width", "order_in_name", "filename_suffix")
@@ -211,9 +211,23 @@ class Sidebar(QScrollArea):
         layout = self.panel("Image Filter")
         self.row(layout, "Work Area", None, self.button("Reset All", self.reset_requested.emit))
         browse_width = 25
-        self.row(layout, self.number("width", 1, 1000), "×", self.number("height", 1, 1000),
-                 "cm", None, self.button("…", self.area_formats, browse_width))
-        layout.addWidget(self.check("automatic_height", "Auto height"))
+        dimensions = self.grid(layout)
+        dimensions.setColumnStretch(0, 1)
+        dimensions.setColumnStretch(1, 1)
+        width = self.number("width", 1, 1000, width=None)
+        width.setAccessibleName("Larghezza")
+        width.setSuffix(" cm")
+        self.height_display = QLineEdit()
+        self.height_display.setReadOnly(True)
+        self.height_display.setAccessibleName("Altezza")
+        self.height_display.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+        self.height_display.setMinimumWidth(60)
+        dimensions.addWidget(QLabel("Larghezza", buddy=width), 0, 0)
+        dimensions.addWidget(QLabel("Altezza", buddy=self.height_display), 0, 1)
+        dimensions.addWidget(width, 1, 0)
+        dimensions.addWidget(self.height_display, 1, 1)
+        dimensions.addWidget(self.button("…", self.area_formats, browse_width), 1, 2)
+        self.shown_height(0)
         layout.addWidget(QLabel("Margins (cm)"))
 
         grid = self.grid(layout)
@@ -339,6 +353,7 @@ class Sidebar(QScrollArea):
 
     def hot_folder(self):
         layout = self.panel("Hot Folder")
+        self.headers[-1].setObjectName("guide_hotfolder")
         self.hot_enabled = QCheckBox("Enabled Hot Folder")
         self.hot_enabled.toggled.connect(self.hot_toggled.emit)
         layout.addWidget(self.hot_enabled)
@@ -382,14 +397,10 @@ class Sidebar(QScrollArea):
         if self.applying:
             return
         self.sync()
-        if not self.inputs["automatic_height"].isChecked():
-            self.fixed_height = self.inputs["height"].value() * 10
         self.changed.emit()
 
     def sync(self):
         original = self.inputs
-        original["height"].setEnabled(not original["automatic_height"].isChecked())
-        original["minimum_height"].setEnabled(original["automatic_height"].isChecked())
         self.custom.setVisible(original["mode"]["Formato fisso"].isChecked())
         auto = original["auto_tolerance"].isChecked()
         original["tolerance"].setEnabled(not auto and original["mode"]["Tolleranza"].isChecked())
@@ -419,8 +430,7 @@ class Sidebar(QScrollArea):
 
     def apply(self, settings):
         was_gera = self.marks["Gera"].isChecked()
-        self.default = settings
-        self.fixed_height = settings.height
+        self.default = replace(settings, automatic_height=True)
         self.applying = True
         self.inputs["max_columns"].setMaximum(100)
         for key, widget in self.inputs.items():
@@ -459,8 +469,6 @@ class Sidebar(QScrollArea):
                 values[key] = w.text().strip()
             else:
                 values[key] = w.value() * 10 if key in CM_FIELDS else w.value()
-        if values["automatic_height"]:
-            values["height"] = self.fixed_height
         values["formats"] = tuple(self.formats.item(i).data(Qt.ItemDataRole.UserRole)
                                   for i in range(self.formats.count()))
         values["marks"] = next((name for name, check in self.marks.items() if check.isChecked()), "Nessuna")
@@ -474,11 +482,7 @@ class Sidebar(QScrollArea):
         return replace(self.default, **values)
 
     def shown_height(self, height):
-        if height and self.inputs["automatic_height"].isChecked():
-            w = self.inputs["height"]
-            w.blockSignals(True)
-            w.setValue(height / 10)
-            w.blockSignals(False)
+        self.height_display.setText(f"{QLocale().toString(height / 10, 'f', 2)} cm" if height else "—")
 
     def append_format(self, w, h):
         name = f"{w / 10:g} × {h / 10:g} cm".replace(".", ",")
@@ -509,9 +513,8 @@ class Sidebar(QScrollArea):
                    "A0 — 84,1 × 118,9 cm": (84.1, 118.9)}
         name, ok = QInputDialog.getItem(self, "Work Area", "Formato", tuple(formats), editable=False)
         if ok:
-            w, h = formats[name]
-            self.apply(replace(self.settings(), automatic_height=False, width=w * 10, height=h * 10))
-            self.notify()
+            width, _ = formats[name]
+            self.inputs["width"].setValue(width)
 
     def index_dialog(self):
         self.edit_options("Index Print", (

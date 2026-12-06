@@ -49,7 +49,7 @@ def tool_definition(name, description, required=(), **properties):
 
 
 TOOLS = [
-    tool_definition("get_app_state", "Legge area, layout, pagine e marche del lavoro CutManager, senza nomi dei file."),
+    tool_definition("get_app_state", "Legge area, layout, foglio continuo e marche del lavoro CutManager, senza nomi dei file."),
     tool_definition("get_settings", "Legge impostazioni sicure di CutManager."),
     tool_definition("get_errors", "Legge gli ultimi errori di CutManager in forma anonimizzata."),
     tool_definition("get_activity_log", "Legge le ultime attività di montaggio ed esportazione, senza nomi dei file."),
@@ -244,7 +244,7 @@ class Assistant:
         fields = ("width", "height", "automatic_height", "minimum_height", "top", "bottom", "left", "right",
                   "gap_x", "gap_y", "marks", "barcode", "duplex", "mode", "fit", "bleed", "multiple", "run_copies")
         return {"software": "CutManager", "lingua": w.language.code,
-                "soggetti": len(w.assets), "pagine": len(w.sheets), "hot_folder": w.monitor.isActive(),
+                "soggetti": len(w.assets), "altezza_foglio_mm": w.sheets[0].height if w.sheets else 0, "hot_folder": w.monitor.isActive(),
                 "impostazioni_mm": {key: settings[key] for key in fields}}
 
     def prompt(self):
