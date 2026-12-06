@@ -50,9 +50,7 @@ White Gap in mm. Il tavolo e l’export usano un foglio continuo con altezza cal
 - **Hot Folder**: configurazione delle cartelle, sottocartelle, avvio automatico,
   anteprima, Run now ed eventuale esportazione a gruppi per quantità o inattività.
 
-Il tavolo permette di trascinare una copia con il tasto sinistro. L’anteprima
-ricalcola le righe nella posizione proposta. Il tasto destro ruota il soggetto
-mentre il sinistro rimane premuto. Al rilascio viene applicato l’ordine manuale
+Il tavolo permette di trascinare una copia con il tasto sinistro. L’immagine segue il cursore con le sue dimensioni. Vicino a un aggancio valido compare un rettangolo e l’anteprima ricalcola l’altezza delle righe. Il tasto destro ruota il soggetto mentre il sinistro rimane premuto. Al rilascio su un aggancio visibile viene applicato l’ordine manuale
 e l’intero spostamento si può annullare con Ctrl+Z.
 
 CutManager conserva le geometrie della finestra, le separazioni tra i pannelli,

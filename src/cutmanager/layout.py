@@ -14,6 +14,9 @@ class Asset:
     copies: int = 1
     rotation: int = 0
     rotation_locked: bool = False
+    manual_width: float = 0
+    manual_height: float = 0
+    manual_row_start: bool = False
 
     @property
     def title(self):
@@ -170,6 +173,10 @@ def formats_from_text(text):
 
 
 def candidates(asset, settings):
+    if asset.manual_width and asset.manual_height:
+        yield (asset.rotation, asset.manual_width + settings.bleed * 2,
+               asset.manual_height + settings.bleed * 2)
+        return
     rotations = [asset.rotation % 360]
     if not settings.keep_orientation and not asset.rotation_locked:
         rotations.append((asset.rotation + 90) % 360)
@@ -193,7 +200,8 @@ def label_space(s):
 
 
 def impose(assets, s):
-    if s.mode != "Tolleranza" or not s.auto_tolerance or not assets:
+    if (s.mode != "Tolleranza" or not s.auto_tolerance or not assets
+            or all(a.manual_width and a.manual_height for a in assets)):
         return _impose(assets, s)
     dims = sorted({round(v) for asset in assets for v in (asset.width, asset.height)})
     delta = [b - a for a, b in zip(dims, dims[1:]) if b - a > 1]
@@ -207,6 +215,16 @@ def impose(assets, s):
                                           sum(len(p.rows) for p in pages)))
 
 
+def row_constraints(s):
+    fotoba = s.marks in ("Fotoba", "Fotoba + CutContour")
+    pad = s.mark_size if s.marks == "Crocini" and s.mark_margin else 0
+    left = max(s.left, 5 + s.white_gap) if fotoba else s.left + pad
+    right = max(s.right, s.left + 5 if s.duplex else 5) if fotoba else s.right + pad
+    gap = XLA_GAP if xla_enabled(s) else max(4, s.gap_x) if fotoba else s.gap_x
+    columns = min(s.max_columns, XLA_MAX_COLUMNS) if xla_enabled(s) else s.max_columns
+    return left, right, gap, columns
+
+
 def _impose(assets, s):
     if s.marks != "Gera" and s.mode == "Lista formati" and not s.formats:
         raise ValueError("Aggiungi almeno un formato alla lista.")
@@ -214,6 +232,9 @@ def _impose(assets, s):
         if not (0 < asset.width <= 10000 and 0 < asset.height <= 10000
                 and 1 <= asset.copies <= 1000 and asset.rotation in (0, 90, 180, 270)):
             raise ValueError(f"Dimensioni, copie o rotazione non valide: {asset.title}.")
+        if (bool(asset.manual_width) != bool(asset.manual_height)
+                or not (0 <= asset.manual_width <= 10000 and 0 <= asset.manual_height <= 10000)):
+            raise ValueError(f"Dimensioni del posizionamento manuale non valide: {asset.title}.")
     if sum(asset.copies for asset in assets) > 5000:
         raise ValueError("Sono consentite al massimo 5.000 copie per montaggio.")
     if not assets:
@@ -221,13 +242,9 @@ def _impose(assets, s):
     fotoba = s.marks in ("Fotoba", "Fotoba + CutContour")
     pad = s.mark_size if s.marks == "Crocini" and s.mark_margin else 0
     extra = label_space(s)
-    left = max(s.left, 5 + s.white_gap) if fotoba else s.left + pad
-    right = max(s.right, s.left + 5 if s.duplex else 5) if fotoba else s.right + pad
+    left, right, gap_x, max_columns = row_constraints(s)
     top = max(s.top, 14) if fotoba else s.top + pad
-    gap_x, gap_y = (max(4, s.gap_x), max(14, s.gap_y)) if fotoba else (s.gap_x, s.gap_y)
-    max_columns = min(s.max_columns, XLA_MAX_COLUMNS) if xla_enabled(s) else s.max_columns
-    if xla_enabled(s):
-        gap_x = XLA_GAP
+    gap_y = max(14, s.gap_y) if fotoba else s.gap_y
     gap_y += extra
     footer = (0 if not fotoba or s.omit_last else 14) + extra + pad
     width = s.width - left - right
@@ -268,21 +285,22 @@ def _impose(assets, s):
         sheets.append(sheet)
 
     for asset, sizes, outside, source_index, copy_index in variants:
-        if outside and row:
+        if row and (outside or (asset.manual_row_start and copy_index == 0)):
             close_row()
         if not row:
             plan = sizes[0]
         else:
             tolerance = s.tolerance if s.mode == "Tolleranza" else 1.0
+            manual_row = bool(asset.manual_width and row[0].asset.manual_width)
             matches = [size for size in sizes if x + size[1] <= s.width - right + 1e-6
-                       and (not fotoba or abs(size[2] - row_h) <= tolerance)
+                       and (manual_row or not fotoba or abs(size[2] - row_h) <= tolerance)
                        and y + max(size[2], row_h) + s.bottom + footer <= height + 1e-6]
             if len(row) >= max_columns or not matches:
                 close_row()
                 plan = sizes[0]
             else:
                 plan = min(matches, key=lambda size: abs(size[2] - row_h))
-                if fotoba and s.mode == "Tolleranza":
+                if fotoba and s.mode == "Tolleranza" and not manual_row and not asset.manual_height:
                     plan = (plan[0], plan[1], row_h)
         rotation, w, h = plan
         if y + max(row_h, h) + s.bottom + footer > height + 1e-6:
@@ -374,27 +392,28 @@ def marks_for(sheet, s):
         band(end)
     for i, row in enumerate(rows):
         first, last = row[0], row[-1]
+        row_height = max(f.h for f in row)
         rail = first.x - 5
         if i == 0:
             add(rail - s.white_gap, 0, 4 + s.white_gap, sheet.height, "white")
             add(rail, 0, 4, sheet.height)
         if contour:
-            add(rail - .7, first.y, 5.4, first.h, "contour")
+            add(rail - .7, first.y, 5.4, row_height, "contour")
             if i == len(rows) - 1 and not s.omit_last:
                 for frame in row:
                     add(frame.x, frame.y + frame.h, frame.w, 14, "contour")
             continue
         for f in row[1:]:
-            add(f.x - 3, f.y, 2, f.h)
-        add(last.x + last.w + 1, last.y, 4, last.h)
+            add(f.x - 3, f.y, 2, row_height)
+        add(last.x + last.w + 1, last.y, 4, row_height)
         signature = signatures[i]
         following = signatures[i + 1] if i + 1 < len(signatures) else None
         if following is not None and following != signature:
             changed_in_run = True
         hold = following == signature or (following is None and s.continuous_xla and not changed_in_run)
         for offset in ((XLA_CONTROL_OFFSET, XLA_KEEP_OFFSET) if hold else (XLA_CONTROL_OFFSET,)):
-            if first.h >= offset:
-                add(rail + 2, first.y + first.h - offset, XLA_NOTCH_WIDTH, XLA_NOTCH_HEIGHT, "white")
+            if row_height >= offset:
+                add(rail + 2, first.y + row_height - offset, XLA_NOTCH_WIDTH, XLA_NOTCH_HEIGHT, "white")
         if signature != previous:
             barcodes.append(Barcode(first.x + 31, y_front[i], signature))
         previous = signature
@@ -420,7 +439,7 @@ def marks_for(sheet, s):
                 barcodes.append(Barcode(index, next_band, cuts, 180))
             hold = i > 0 and back_signatures[i - 1] == cuts
             for offset in ((XLA_CONTROL_OFFSET, XLA_KEEP_OFFSET) if hold else (XLA_CONTROL_OFFSET,)):
-                if y_front[i] + offset + XLA_NOTCH_HEIGHT <= row[0].y + row[0].h:
+                if y_front[i] + offset + XLA_NOTCH_HEIGHT <= row[0].y + max(f.h for f in row):
                     add(rail2, y_front[i] + offset, XLA_NOTCH_WIDTH, XLA_NOTCH_HEIGHT, "white")
             previous_back = cuts
     return result, barcodes

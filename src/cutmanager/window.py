@@ -236,6 +236,7 @@ class Window(QMainWindow):
         self.drag_preview = None
         self.drag_signature = None
         self.drag_point = None
+        self.drag_ghost = None
         self.drag_timer = QTimer(self, singleShot=True, interval=32)
         self.drag_timer.timeout.connect(self.simulate_table_drag)
         self.debounce = QTimer(self, singleShot=True, interval=200)
@@ -647,7 +648,10 @@ class Window(QMainWindow):
                 if not 0 < value <= 10000:
                     raise ValueError
             fields = ("width", "height", "copies", "rotation")
-            self.assets[index] = replace(self.assets[index], **{fields[col - 1]: value})
+            updates = {fields[col - 1]: value}
+            if col in (1, 2, 4):
+                updates.update(manual_width=0, manual_height=0)
+            self.assets[index] = replace(self.assets[index], **updates)
         except ValueError:
             self.statusBar().showMessage("Valore non valido. Rotazioni ammesse: 0°, 90°, 180°, 270°.", 6500)
         self.fill_table(index)
@@ -672,7 +676,8 @@ class Window(QMainWindow):
         selection = self.selection()
         for index in selection:
             a = self.assets[index]
-            self.assets[index] = replace(a, rotation=(a.rotation + 90) % 360)
+            self.assets[index] = replace(a, rotation=(a.rotation + 90) % 360,
+                                         manual_width=a.manual_height, manual_height=a.manual_width)
         self.fill_table(selection[0] if selection else -1)
         self.changed()
 
@@ -693,33 +698,61 @@ class Window(QMainWindow):
         if source is None or not 0 <= source.source_index < len(self.assets):
             return False
         self.table.selectRow(source.source_index)
-        self.table_drag = SheetDrag(sheet, source)
+        self.table_drag = SheetDrag(sheet, source, self.shown_settings, point.x(), point.y())
         return True
 
     def move_table_drag(self, point):
-        if self.table_drag is not None:
-            self.drag_point = point
-            if not self.drag_timer.isActive():
-                self.drag_timer.start()
+        if self.table_drag is None:
+            return
+        first = self.drag_point is None
+        self.drag_point = point
+        if first:
+            self.paint_sheet()
+        else:
+            self.update_drag_ghost()
+        if not self.drag_timer.isActive():
+            self.drag_timer.start()
+
+    def update_drag_ghost(self):
+        drag = self.table_drag
+        if drag is None or self.drag_point is None:
+            return
+        if self.drag_ghost is None:
+            frame = replace(drag.source, x=0, y=0, w=drag.width, h=drag.height,
+                            rotation=drag.rotation, outside=False)
+            self.drag_ghost = self.draw_frame(self.view.scene(), frame, self.shown_settings, {})
+            self.drag_ghost.setZValue(10)
+            self.drag_ghost.setOpacity(.72)
+        self.drag_ghost.setPos(*drag.position(self.drag_point.x(), self.drag_point.y()))
 
     def rotate_table_drag(self, point):
         if self.table_drag is not None:
             self.table_drag.turn()
+            if self.drag_ghost is not None:
+                self.view.scene().removeItem(self.drag_ghost)
+                self.drag_ghost = None
             self.move_table_drag(point)
+
+    def drag_target(self, point):
+        drag = self.table_drag
+        scale = max(abs(self.view.transform().m11()), .000001)
+        radius = min(32 / scale, max(drag.width, drag.height) * .55)
+        return drag.snap(point.x(), point.y(), radius)
 
     def simulate_table_drag(self):
         drag = self.table_drag
         if drag is None or self.drag_point is None:
             return
-        slot = drag.slot(self.drag_point.x(), self.drag_point.y())
-        signature = (slot, drag.rotation, drag.rotated)
+        target = self.drag_target(self.drag_point)
+        signature = (target, drag.rotation)
         if signature == self.drag_signature:
             return
         self.drag_signature = signature
-        if slot == drag.original and not drag.rotated:
+        if target is None or (target == (drag.origin_row, drag.origin_column, False)
+                              and drag.rotation == drag.source.rotation):
             self.drag_preview = None
         else:
-            assets, selected = drag.assets_for(slot)
+            assets, selected = drag.assets_for(target)
             settings = replace(self.shown_settings, insertion_order=True, column_first=False)
             try:
                 sheets = impose(assets, settings)
@@ -728,7 +761,6 @@ class Window(QMainWindow):
                 self.statusBar().showMessage(tr(str(exc)))
             else:
                 self.drag_preview = (assets, selected, sheets, settings)
-                self.statusBar().showMessage(tr("Sposta l’immagine · tasto destro per ruotare · Esc per annullare"))
         self.paint_sheet()
 
     def reset_table_drag(self):
@@ -738,24 +770,23 @@ class Window(QMainWindow):
 
     def cancel_table_drag(self):
         if self.table_drag is not None:
-            redraw = self.drag_preview is not None
+            redraw = self.drag_point is not None
             self.reset_table_drag()
             if redraw:
                 self.paint_sheet()
                 self.statusBar().showMessage(tr("Spostamento annullato."), 4500)
 
     def drop_table_drag(self, point):
-        self.drag_point = point
-        self.simulate_table_drag()
-        preview = self.drag_preview
-        self.reset_table_drag()
-        if preview is None:
+        drag = self.table_drag
+        if drag is None or self.drag_preview is None or self.drag_signature != (self.drag_target(point), drag.rotation):
+            self.cancel_table_drag()
             return
-        assets, selected, sheets, settings = preview
+        assets, selected, sheets, settings = self.drag_preview
+        self.reset_table_drag()
         self.assets = assets
         self.sidebar.apply(settings)
         self.fill_table(selected[0])
-        self.changed()
+        self.changed(keep_manual=True)
         self.debounce.stop()
         self.show_plan(self.revision, sheets, settings)
 
@@ -773,8 +804,16 @@ class Window(QMainWindow):
         self.edit_state = state
         self.schedule_rebuild()
 
-    def changed(self):
+    def changed(self, keep_manual=False):
         state = self.job_state()
+        if not keep_manual and self.edit_state is not None and any(asset.manual_width for asset in self.assets):
+            previous, current = self.edit_state[1], state[1]
+            shape_fields = ("mode", "format_width", "format_height", "formats", "tolerance", "auto_tolerance",
+                            "gera_size", "allow_overflow", "marks", "insertion_order", "column_first")
+            if any(getattr(previous, key) != getattr(current, key) for key in shape_fields):
+                self.assets = [replace(asset, manual_width=0, manual_height=0, manual_row_start=False)
+                               for asset in self.assets]
+                state = self.job_state()
         if self.edit_state is not None and state != self.edit_state:
             self.edit_history.push(JobEdit(self, self.edit_state, state))
         self.edit_state = state
@@ -823,6 +862,8 @@ class Window(QMainWindow):
     def paint_sheet(self):
         scene = self.view.scene()
         scene.clear()
+        self.drag_ghost = None
+        dragging = self.drag_point is not None
         if not self.sheets:
             self.sheet_info.setText(tr("Nessun foglio"))
             self.view.set_sheet(QRectF())
@@ -854,53 +895,33 @@ class Window(QMainWindow):
         selected = set(self.selection())
         rotated = {}
         for frame in frames:
-            key = (frame.asset.path, frame.asset.page, s.normalize_pdf)
-            fill = "#d9d9d9" if frame.outside else "#ededed"
-            clip = scene.addRect(frame.x, frame.y, frame.w, frame.h, none, QBrush(QColor(fill)))
-            clip.setFlag(clip.GraphicsItemFlag.ItemClipsChildrenToShape)
-            pix = self.cache.get(key)
-            if pix is not None and not pix.isNull():
-                rotation_key = (key, frame.rotation, frame.outside)
-                if rotation_key not in rotated:
-                    display = pix.transformed(QTransform().rotate(frame.rotation)) if frame.rotation else pix
-                    if frame.outside:
-                        color = display.toImage()
-                        gray = color.convertToFormat(QImage.Format.Format_Grayscale8)
-                        if color.hasAlphaChannel():
-                            gray.setAlphaChannel(color.convertToFormat(QImage.Format.Format_Alpha8))
-                        display = QPixmap.fromImage(gray)
-                    rotated[rotation_key] = display
-                display = rotated[rotation_key]
-                for rect, area, flip_x, flip_y in image_tiles(frame, s):
-                    x, y, w, h = rect
-                    container = scene.addRect(*area, none, QBrush())
-                    container.setParentItem(clip)
-                    container.setFlag(container.GraphicsItemFlag.ItemClipsChildrenToShape)
-                    item = scene.addPixmap(display)
-                    item.setParentItem(container)
-                    item.setTransformationMode(Qt.TransformationMode.SmoothTransformation)
-                    item.setPos(x + (w if flip_x else 0), y + (h if flip_y else 0))
-                    sx = (-w if flip_x else w) / display.width()
-                    sy = (-h if flip_y else h) / display.height()
-                    item.setTransform(QTransform.fromScale(sx, sy))
-                    if frame.outside:
-                        item.setOpacity(.63)
+            if selected_copy == (frame.source_index, frame.copy_index):
+                pen = QPen(QColor("#1887e0"), 3, Qt.PenStyle.DashLine)
+                pen.setCosmetic(True)
+                target = scene.addRect(frame.x, frame.y, frame.w, frame.h, pen, QBrush(QColor(24, 135, 224, 52)))
+                target.setZValue(5)
+                continue
+            if dragging and preview is None and frame is self.table_drag.source:
+                continue
+            self.draw_frame(scene, frame, s, rotated)
             if frame.outside:
                 self.draw_outside_warning(scene, frame, s.reverse)
             elif preview is None and (frame.source_index in selected or s.border):
                 pen = QPen(QColor("#00d920" if frame.source_index in selected else s.border_color))
                 pen.setWidthF(0 if frame.source_index in selected else 2 * s.border)
                 scene.addRect(frame.x, frame.y, frame.w, frame.h, pen)
-            if selected_copy == (frame.source_index, frame.copy_index):
-                pen = QPen(QColor("#1887e0"), 3)
-                pen.setCosmetic(True)
-                scene.addRect(frame.x, frame.y, frame.w, frame.h, pen).setZValue(5)
         if outside_count:
             pen = QPen(QColor("#737373"), 1, Qt.PenStyle.DashLine)
             pen.setCosmetic(True)
             scene.addLine(sheet.width, 0, sheet.width, sheet.height, pen).setZValue(1)
-        if preview is not None:
-            self.sheet_info.setText(tr("Simulazione · %1 righe · %2 cm", len(sheet.rows), f"{sheet.height / 10:.2f}"))
+        if dragging:
+            self.update_drag_ghost()
+            if preview is not None:
+                self.sheet_info.setText(tr("Simulazione · %1 righe · %2 cm", len(sheet.rows), f"{sheet.height / 10:.2f}"))
+                self.statusBar().showMessage(tr("Rilascia per posizionare l’immagine."))
+            else:
+                self.sheet_info.setText(tr("Avvicina l’immagine a una posizione valida."))
+                self.statusBar().showMessage(tr("Sposta l’immagine · tasto destro per ruotare · Esc per annullare"))
             return
         marks, barcodes = marks_for(sheet, s)
         for mark in marks:
@@ -951,6 +972,41 @@ class Window(QMainWindow):
                 xla_status += " · " + tr("Righe corte: dentini parziali")
         warning = " · " + tr("Fuori area: %1", outside_count) if outside_count else ""
         self.sheet_info.setText(tr("%1 × %2 mm · %3 righe · %4 copie", f"{sheet.width:g}", f"{sheet.height:g}", len(sheet.rows), len(frames)) + warning + xla_status)
+
+    def draw_frame(self, scene, frame, s, rotated):
+        none = QPen(Qt.PenStyle.NoPen)
+        key = (frame.asset.path, frame.asset.page, s.normalize_pdf)
+        fill = "#d9d9d9" if frame.outside else "#ededed"
+        clip = scene.addRect(frame.x, frame.y, frame.w, frame.h, none, QBrush(QColor(fill)))
+        clip.setFlag(clip.GraphicsItemFlag.ItemClipsChildrenToShape)
+        pix = self.cache.get(key)
+        if pix is not None and not pix.isNull():
+            rotation_key = (key, frame.rotation, frame.outside)
+            if rotation_key not in rotated:
+                display = pix.transformed(QTransform().rotate(frame.rotation)) if frame.rotation else pix
+                if frame.outside:
+                    color = display.toImage()
+                    gray = color.convertToFormat(QImage.Format.Format_Grayscale8)
+                    if color.hasAlphaChannel():
+                        gray.setAlphaChannel(color.convertToFormat(QImage.Format.Format_Alpha8))
+                    display = QPixmap.fromImage(gray)
+                rotated[rotation_key] = display
+            display = rotated[rotation_key]
+            for rect, area, flip_x, flip_y in image_tiles(frame, s):
+                x, y, w, h = rect
+                container = scene.addRect(*area, none, QBrush())
+                container.setParentItem(clip)
+                container.setFlag(container.GraphicsItemFlag.ItemClipsChildrenToShape)
+                item = scene.addPixmap(display)
+                item.setParentItem(container)
+                item.setTransformationMode(Qt.TransformationMode.SmoothTransformation)
+                item.setPos(x + (w if flip_x else 0), y + (h if flip_y else 0))
+                sx = (-w if flip_x else w) / display.width()
+                sy = (-h if flip_y else h) / display.height()
+                item.setTransform(QTransform.fromScale(sx, sy))
+                if frame.outside:
+                    item.setOpacity(.63)
+        return clip
 
     @staticmethod
     def draw_outside_warning(scene, frame, reverse):

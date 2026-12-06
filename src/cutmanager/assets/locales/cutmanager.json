@@ -1468,5 +1468,25 @@
     "pt": "Simulação · %1 linhas · %2 cm",
     "zh_CN": "模拟 · %1 行 · %2 厘米",
     "ja": "シミュレーション · %1 行 · %2 cm"
+  },
+  "Rilascia per posizionare l’immagine.": {
+    "it": "Rilascia per posizionare l’immagine.",
+    "en": "Release to place the image.",
+    "es": "Suelta para colocar la imagen.",
+    "de": "Zum Platzieren das Bild loslassen.",
+    "fr": "Relâchez pour placer l’image.",
+    "pt": "Solte para posicionar a imagem.",
+    "zh_CN": "松开以放置图像。",
+    "ja": "離すと画像が配置されます。"
+  },
+  "Avvicina l’immagine a una posizione valida.": {
+    "it": "Avvicina l’immagine a una posizione valida.",
+    "en": "Move the image close to a valid position.",
+    "es": "Acerca la imagen a una posición válida.",
+    "de": "Das Bild in die Nähe einer gültigen Position bewegen.",
+    "fr": "Rapprochez l’image d’une position valide.",
+    "pt": "Aproxime a imagem de uma posição válida.",
+    "zh_CN": "将图像移到有效位置附近。",
+    "ja": "画像を配置可能な位置に近づけてください。"
   }
 }
