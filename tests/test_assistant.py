@@ -2,7 +2,7 @@ import unittest
 
 from PySide6.QtCore import QUrl
 
-from cutmanager.assistant import redact
+from cutmanager.assistant import redact, requests_xla_demo
 from cutmanager.assistant_service import Conversation, allowed_url, service_url
 
 
@@ -16,6 +16,16 @@ class MockService:
 
 
 class AssistantTests(unittest.TestCase):
+    def test_explicit_visual_xla_requests_open_the_local_demo(self):
+        for question in ("Mostrami la dimostrazione visiva di impaginazione Fotoba XLA.",
+                         "Fammi vedere il montaggio Fotoba", "Show me the XLA layout",
+                         "Zeige mir die Fotoba-Anordnung", "Mostra a montagem Fotoba",
+                         "请展示 Fotoba XLA 排版", "Fotoba XLAのデモを見せて"):
+            self.assertTrue(requests_xla_demo(question), question)
+        for question in ("A cosa serve il barcode XLA?", "Mostrami il codice XLA",
+                         "Mostra una foto", "How is blade spacing calculated?"):
+            self.assertFalse(requests_xla_demo(question), question)
+
     def test_device_code_goes_only_to_the_devstudio_origin(self):
         self.assertTrue(allowed_url(service_url()))
         self.assertTrue(allowed_url(service_url(report=True)))

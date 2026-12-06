@@ -1768,5 +1768,15 @@
     "pt": "Formas de exemplo",
     "zh_CN": "示例版块",
     "ja": "サンプル図形"
+  },
+  "Ho aperto la dimostrazione Fotoba XLA.": {
+    "it": "Ho aperto la dimostrazione Fotoba XLA.",
+    "en": "I opened the Fotoba XLA demonstration.",
+    "es": "He abierto la demostración Fotoba XLA.",
+    "de": "Die Fotoba-XLA-Demonstration ist geöffnet.",
+    "fr": "J’ai ouvert la démonstration Fotoba XLA.",
+    "pt": "Abri a demonstração Fotoba XLA.",
+    "zh_CN": "已打开 Fotoba XLA 演示。",
+    "ja": "Fotoba XLA デモを開きました。"
   }
 }

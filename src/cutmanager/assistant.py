@@ -75,6 +75,17 @@ def normalized_words(value):
     return set(re.findall(r"[^\W_]+", unicodedata.normalize("NFKC", value).casefold()))
 
 
+def requests_xla_demo(question):
+    text = unicodedata.normalize("NFKC", question).casefold()
+    if not re.search(r"xla|fotoba", text):
+        return False
+    if re.search(r"\b(demo\w*|dimostra\w*|presentazione|simulazione|simulación|démonstration|vorführung)\b|演示|デモ", text):
+        return True
+    show = re.search(r"mostra|vedere|vediamo|show|teach|enseña|muestra|zeige|zeigen|montre|mostrar|見せ|展示", text)
+    layout = re.search(r"impagin|imaginaz|montaggio|layout|maqueta|anordnung|imposition|montagem|面付|排版", text)
+    return bool(show and layout)
+
+
 class Assistant:
     def __init__(self, window):
         self.window, self.prefs = window, window.prefs
@@ -203,6 +214,12 @@ class Assistant:
     def send(self):
         question = self.question.text().strip()
         if not question or not self.send_button.isEnabled():
+            return
+        if requests_xla_demo(question):
+            self.chat_line("Tu", redact(question, self.active_code()))
+            self.question.clear()
+            self.open_xla_demo()
+            self.reply(tr("Ho aperto la dimostrazione Fotoba XLA."))
             return
         request = self.license_request = object()
         self.set_busy(True)
