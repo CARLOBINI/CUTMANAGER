@@ -7,7 +7,7 @@ from PySide6.QtCore import QRect, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPixmap
 from PySide6.QtWidgets import (
     QButtonGroup, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox,
-    QFormLayout, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget,
+    QFormLayout, QGridLayout, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget,
     QMessageBox, QPushButton, QRadioButton, QScrollArea, QSizePolicy, QSpinBox, QToolButton,
     QVBoxLayout, QWidget,
 )
@@ -107,10 +107,6 @@ class Sidebar(QScrollArea):
         self.cut_mark()
         self.multiple_copies()
         self.hot_folder()
-        self.inputs["normalize_pdf"].toggled.connect(self.clear_crop_when_enabled)
-        self.inputs["legacy_barcode"].toggled.connect(self.clear_crop_when_enabled)
-        self.inputs["cmyk_marks"].toggled.connect(self.clear_crop_when_enabled)
-        self.inputs["multiple"].toggled.connect(self.special_margin)
         self.panels.addStretch()
         self.apply(Settings())
 
@@ -135,7 +131,7 @@ class Sidebar(QScrollArea):
         self.prefs.setValue("StatoBarMO", "".join("1" if h.isChecked() else "0" for h in self.headers))
 
     @staticmethod
-    def row(layout, *items):
+    def strip(*items):
         row = QHBoxLayout()
         row.setSpacing(4)
         for item in items:
@@ -147,8 +143,18 @@ class Sidebar(QScrollArea):
                 row.addWidget(item)
             else:
                 row.addLayout(item)
-        layout.addLayout(row)
         return row
+
+    def row(self, layout, *items):
+        layout.addLayout(self.strip(*items))
+
+    @staticmethod
+    def grid(layout):
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(5)
+        grid.setVerticalSpacing(4)
+        layout.addLayout(grid)
+        return grid
 
     def number(self, name, minimum, maximum, integer=False, width=52):
         widget = QSpinBox() if integer else QDoubleSpinBox()
@@ -156,7 +162,11 @@ class Sidebar(QScrollArea):
             widget.setDecimals(2)
         widget.setButtonSymbols(widget.ButtonSymbols.NoButtons)
         widget.setRange(minimum, maximum)
-        widget.setFixedWidth(width)
+        if width is None:
+            widget.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+            widget.setMinimumWidth(38)
+        else:
+            widget.setFixedWidth(width)
         widget.setKeyboardTracking(False)
         widget.valueChanged.connect(self.notify)
         self.inputs[name] = widget
@@ -165,6 +175,10 @@ class Sidebar(QScrollArea):
     def check(self, name, label):
         widget = QCheckBox(label)
         self.inputs[name] = widget
+        if name in ("normalize_pdf", "legacy_barcode", "cmyk_marks"):
+            widget.toggled.connect(self.clear_crop_when_enabled)
+        elif name == "multiple":
+            widget.toggled.connect(self.special_margin)
         widget.toggled.connect(self.notify)
         return widget
 
@@ -178,7 +192,7 @@ class Sidebar(QScrollArea):
     def line(self, name):
         widget = QLineEdit()
         widget.setMinimumWidth(20)
-        widget.textChanged.connect(self.notify)
+        widget.editingFinished.connect(self.notify)
         self.inputs[name] = widget
         return widget
 
@@ -189,59 +203,73 @@ class Sidebar(QScrollArea):
             button = QRadioButton(label)
             group.addButton(button)
             buttons[value] = button
-            button.toggled.connect(self.notify)
+            button.toggled.connect(lambda checked: self.notify() if checked else None)
         self.inputs[key] = buttons
         return buttons
 
     def area(self):
         layout = self.panel("Image Filter")
-        self.row(layout, "Work Area", None, self.button("Reset All", self.reset_requested.emit, 76))
+        self.row(layout, "Work Area", None, self.button("Reset All", self.reset_requested.emit))
+        browse_width = 25
         self.row(layout, self.number("width", 1, 1000), "×", self.number("height", 1, 1000),
-                 "cm", None, self.button("…", self.area_formats, 25))
+                 "cm", None, self.button("…", self.area_formats, browse_width))
         layout.addWidget(self.check("automatic_height", "Auto height"))
         layout.addWidget(QLabel("Margins (cm)"))
-        row = QHBoxLayout()
-        row.setSpacing(4)
-        for field, caption in (("top", "High"), ("bottom", "Low"), ("left", "Left"), ("right", "Right")):
-            column = QVBoxLayout()
-            column.setSpacing(1)
-            column.addWidget(QLabel(caption))
-            column.addWidget(self.number(field, 0, 100, width=42))
-            row.addLayout(column)
-        layout.addLayout(row)
-        self.row(layout, self.number("gap_x", 0, 100, width=42), "Step X",
-                 self.number("gap_y", 0, 100, width=42), "Step Y")
-        self.row(layout, self.number("minimum_height", 1, 1000, width=42), "Min H.",
-                 self.check("normalize_pdf", "Normalize PDF"))
+
+        grid = self.grid(layout)
+        for column, (field, caption) in enumerate((
+                ("top", "High"), ("bottom", "Low"), ("left", "Left"), ("right", "Right"))):
+            grid.setColumnStretch(column, 1)
+            label = QLabel(caption)
+            label.setAlignment(Qt.AlignmentFlag.AlignHCenter)
+            grid.addWidget(label, 0, column)
+            grid.addWidget(self.number(field, 0, 100, width=None), 1, column)
+        grid.addWidget(self.number("gap_x", 0, 100, width=None), 2, 0)
+        grid.addWidget(QLabel("Step X"), 2, 1)
+        grid.addWidget(self.number("gap_y", 0, 100, width=None), 2, 2)
+        grid.addWidget(QLabel("Step Y"), 2, 3)
+        grid.addWidget(self.number("minimum_height", 1, 1000, width=None), 3, 0)
+        grid.addWidget(QLabel("Min H."), 3, 1)
+        grid.addWidget(self.check("normalize_pdf", "Normalize PDF"), 3, 2, 1, 2)
+
         layout.addWidget(QLabel("Out Folder"))
         self.output_dir = QLineEdit(self.prefs.value("output", ""))
         self.output_dir.setMinimumWidth(40)
-        self.row(layout, self.output_dir, self.button("…", self.destination_requested.emit, 25))
+        self.row(layout, self.output_dir, self.button("…", self.destination_requested.emit, browse_width))
 
     def impose(self):
         layout = self.panel("Impose")
         modes = self.radios("mode", [("Formato fisso", "Custom"), ("Originale", "As is"),
                                      ("Tolleranza", "Tolerance"), ("Lista formati", "List Format")])
-        self.row(layout, modes["Formato fisso"], None, self.check("reverse", "Reverse Direction"))
-        self.row(layout, modes["Originale"], None, self.check("duplex", "Duplex"))
-        self.row(layout, self.number("max_columns", 1, 100, integer=True, width=36), "Images for Row", None)
-        self.row(layout, modes["Tolleranza"], self.number("tolerance", 0, 10, width=38), "cm", None,
-                 self.check("auto_tolerance", "Auto"))
-        self.row(layout, modes["Lista formati"], None, self.check("allow_overflow", "Overflow"))
+        grid = self.grid(layout)
+        grid.setColumnStretch(0, 1)
+        grid.setColumnStretch(1, 1)
+        grid.addWidget(modes["Formato fisso"], 0, 0)
+        grid.addWidget(self.check("reverse", "Reverse Direction"), 0, 1)
+        grid.addWidget(modes["Originale"], 1, 0)
+        grid.addWidget(self.check("duplex", "Duplex"), 1, 1)
+        grid.addLayout(self.strip(self.number("max_columns", 1, 100, integer=True, width=42),
+                                  "Images for Row", None), 2, 1)
+        grid.addWidget(modes["Tolleranza"], 3, 0)
+        grid.addLayout(self.strip(self.number("tolerance", 0, 10, width=42), "cm", None), 3, 1)
+        grid.addWidget(modes["Lista formati"], 4, 0)
+        grid.addWidget(self.check("auto_tolerance", "Auto"), 4, 1)
         self.formats = QListWidget()
-        self.formats.setFixedHeight(61)
+        self.formats.setFixedHeight(63)
+        self.formats.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         column = QVBoxLayout()
         column.setSpacing(3)
         column.addWidget(self.button("…", self.add_format, 25))
         column.addWidget(self.button("×", self.remove_format, 25))
-        column.addStretch()
+        column.addWidget(self.check("allow_overflow", "Overflow"))
         self.row(layout, self.formats, column)
+
         self.custom = QWidget()
         custom = QHBoxLayout(self.custom)
         custom.setContentsMargins(0, 0, 0, 0)
-        custom.addWidget(self.number("format_width", .1, 1000, width=42))
+        custom.addWidget(self.number("format_width", .1, 1000))
         custom.addWidget(QLabel("×"))
-        custom.addWidget(self.number("format_height", .1, 1000, width=42))
+        custom.addWidget(self.number("format_height", .1, 1000))
         custom.addWidget(QLabel("cm"))
         custom.addStretch()
         layout.addWidget(self.custom)
@@ -254,8 +282,13 @@ class Sidebar(QScrollArea):
         self.bleed_fit.currentIndexChanged.connect(self.notify)
         self.row(layout, self.bleed, None)
         layout.addWidget(self.bleed_fit)
-        self.row(layout, "Spot White", None, "White Gap", None)
-        self.row(layout, self.line("white_spot"), self.number("white_gap", 0, 10, width=44), "mm")
+
+        white = self.grid(layout)
+        white.setColumnStretch(0, 1)
+        white.addWidget(QLabel("Spot White"), 0, 0)
+        white.addWidget(QLabel("White Gap"), 0, 1)
+        white.addWidget(self.line("white_spot"), 1, 0)
+        white.addLayout(self.strip(self.number("white_gap", 0, 10), "mm"), 1, 1)
 
     def image_fit(self):
         layout = self.panel("Image FIT")
@@ -277,18 +310,25 @@ class Sidebar(QScrollArea):
             self.mark_group.addButton(mark)
             self.marks[key] = mark
             mark.toggled.connect(lambda checked, choice=key: self.select_mark(choice, checked))
-        self.row(layout, self.marks["Crocini"], self.marks["Fotoba"], self.check("legacy_barcode", "FTP"))
-        self.row(layout, "Size (cm)", self.number("mark_size", .01, 10, width=44), None,
-                 self.check("mark_to_image", "To Image"))
-        self.row(layout, self.marks["Gera"], None, self.check("mark_margin", "Add To Margin"))
-        self.row(layout, self.number("gera_size", .1, 1000, width=52), "cm", None,
-                 self.check("cmyk_marks", "CMYK Marks"))
-        self.row(layout, self.marks["Fotoba + CutContour"], None, self.check("print_positions", "Write position"))
-        self.row(layout, self.button("Barcode XLA…", self.barcode_dialog), None,
-                 self.button("Index Print", self.index_dialog))
+        grid = self.grid(layout)
+        grid.setColumnStretch(0, 1)
+        grid.setColumnStretch(1, 1)
+        grid.addWidget(self.marks["Crocini"], 0, 0)
+        grid.addLayout(self.strip(self.marks["Fotoba"], self.check("legacy_barcode", "FTP")), 0, 1)
+        grid.addLayout(self.strip(self.number("mark_size", .01, 10), "cm", None), 1, 0)
+        grid.addWidget(self.check("mark_to_image", "To Image"), 1, 1)
+        grid.addWidget(self.marks["Gera"], 2, 0)
+        grid.addWidget(self.check("mark_margin", "Add To Margin"), 2, 1)
+        grid.addLayout(self.strip(self.number("gera_size", .1, 1000), "cm", None), 3, 0)
+        grid.addWidget(self.check("cmyk_marks", "CMYK Marks"), 3, 1)
+        grid.addWidget(self.marks["Fotoba + CutContour"], 4, 0)
+        grid.addWidget(self.check("print_positions", "Write position"), 4, 1)
+        grid.addWidget(self.button("Barcode XLA…", self.barcode_dialog), 5, 0)
+        grid.addWidget(self.button("Index Print", self.index_dialog), 5, 1)
         self.order_enabled = QCheckBox("Order ID")
         self.order_enabled.toggled.connect(self.notify)
-        self.row(layout, self.order_enabled, self.number("order_id", 0, 65535, integer=True, width=85), None)
+        grid.addWidget(self.order_enabled, 6, 0)
+        grid.addWidget(self.number("order_id", 0, 65535, integer=True, width=None), 6, 1)
         layout.addWidget(self.check("omit_last", "Omit last mark"))
 
     def multiple_copies(self):
@@ -315,11 +355,15 @@ class Sidebar(QScrollArea):
 
     def clear_crop_when_enabled(self, enabled):
         if enabled and not self.applying:
+            self.applying = True
             self.marks["Crocini"].setChecked(False)
+            self.applying = False
 
     def special_margin(self, enabled):
         if enabled and not self.applying:
+            self.applying = True
             self.inputs["top"].setValue(1.4)
+            self.applying = False
 
     def select_mark(self, key, checked):
         if self.applying:
@@ -338,6 +382,8 @@ class Sidebar(QScrollArea):
         if self.applying:
             return
         self.sync()
+        if not self.inputs["automatic_height"].isChecked():
+            self.fixed_height = self.inputs["height"].value() * 10
         self.changed.emit()
 
     def sync(self):
@@ -372,7 +418,9 @@ class Sidebar(QScrollArea):
         self.headers[1].setEnabled(not self.marks["Gera"].isChecked())
 
     def apply(self, settings):
+        was_gera = self.marks["Gera"].isChecked()
         self.default = settings
+        self.fixed_height = settings.height
         self.applying = True
         self.inputs["max_columns"].setMaximum(100)
         for key, widget in self.inputs.items():
@@ -395,8 +443,8 @@ class Sidebar(QScrollArea):
         for w, h in settings.formats:
             self.append_format(w, h)
         self.dialog_values = {key: getattr(settings, key) for key in (*INDEX_FIELDS, *BARCODE_FIELDS, *OUTPUT_FIELDS)}
-        if settings.marks == "Gera":
-            self.headers[1].setChecked(False)
+        if was_gera != (settings.marks == "Gera"):
+            self.headers[1].setChecked(was_gera)
         self.applying = False
         self.sync()
 
@@ -411,6 +459,8 @@ class Sidebar(QScrollArea):
                 values[key] = w.text().strip()
             else:
                 values[key] = w.value() * 10 if key in CM_FIELDS else w.value()
+        if values["automatic_height"]:
+            values["height"] = self.fixed_height
         values["formats"] = tuple(self.formats.item(i).data(Qt.ItemDataRole.UserRole)
                                   for i in range(self.formats.count()))
         values["marks"] = next((name for name, check in self.marks.items() if check.isChecked()), "Nessuna")
@@ -460,9 +510,8 @@ class Sidebar(QScrollArea):
         name, ok = QInputDialog.getItem(self, "Work Area", "Formato", tuple(formats), editable=False)
         if ok:
             w, h = formats[name]
-            self.inputs["automatic_height"].setChecked(False)
-            self.inputs["width"].setValue(w)
-            self.inputs["height"].setValue(h)
+            self.apply(replace(self.settings(), automatic_height=False, width=w * 10, height=h * 10))
+            self.notify()
 
     def index_dialog(self):
         self.edit_options("Index Print", (

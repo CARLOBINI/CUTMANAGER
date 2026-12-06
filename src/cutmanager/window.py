@@ -10,7 +10,7 @@ from time import monotonic
 
 from PIL.ImageQt import ImageQt
 from PySide6.QtCore import QMarginsF, QRectF, QSettings, QSize, Qt, QTimer
-from PySide6.QtGui import QAction, QBrush, QColor, QFont, QIcon, QPainter, QPen, QPixmap, QTransform
+from PySide6.QtGui import QAction, QBrush, QColor, QFont, QIcon, QKeySequence, QPainter, QPen, QPixmap, QTransform, QUndoCommand, QUndoStack
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox,
     QFileDialog, QFormLayout, QFrame, QGraphicsScene, QGraphicsView,
@@ -77,6 +77,22 @@ class Preview(QGraphicsView):
             super().wheelEvent(event)
 
 
+class JobEdit(QUndoCommand):
+    def __init__(self, window, before, after):
+        super().__init__()
+        self.window, self.before, self.after = window, before, after
+        self.already_applied = True
+
+    def undo(self):
+        self.window.restore_edit(self.before)
+
+    def redo(self):
+        if self.already_applied:
+            self.already_applied = False
+        else:
+            self.window.restore_edit(self.after)
+
+
 class Window(QMainWindow):
     def __init__(self):
         super().__init__()
@@ -91,6 +107,10 @@ class Window(QMainWindow):
         self.pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="CutManager")
         self.thumb_busy = False
         self.project_path = None
+        self.project_generation = 0
+        self.edit_history = QUndoStack(self)
+        self.edit_history.setUndoLimit(100)
+        self.edit_state = None
         self.hot_folder = self.prefs.value("hotInput", "")
         self.hot_pending = {}
         self.hot_since = 0.0
@@ -140,6 +160,8 @@ class Window(QMainWindow):
         splitter.setCollapsible(1, False)
         self.sidebar.setObjectName("guide_sidebar")
         self.sidebar.headers[3].setObjectName("guide_xla")
+        for header in self.sidebar.headers:
+            header.toggled.connect(lambda _: QTimer.singleShot(0, self.fit_sidebar_language))
         self.assistant = Assistant(self)
         self.make_menu()
         self.language.changed.connect(self.language_changed)
@@ -150,6 +172,7 @@ class Window(QMainWindow):
             self.sidebar.apply(Settings(**saved))
         except (TypeError, ValueError, KeyError):
             self.sidebar.apply(Settings())
+        self.edit_state = self.job_state()
         if self.sidebar.hot_start.isChecked() and self.hot_folder:
             self.sidebar.hot_enabled.setChecked(True)
 
@@ -213,6 +236,15 @@ class Window(QMainWindow):
             action.triggered.connect(handler)
             menu.addAction(action)
         edit = self.menuBar().addMenu("&Modifica")
+        undo = edit.addAction("Annulla modifica", self.edit_history.undo)
+        undo.setShortcuts(QKeySequence.StandardKey.Undo)
+        undo.setEnabled(False)
+        self.edit_history.canUndoChanged.connect(undo.setEnabled)
+        redo = edit.addAction("Ripeti modifica", self.edit_history.redo)
+        redo.setShortcuts([QKeySequence("Ctrl+Y"), QKeySequence("Ctrl+Shift+Z")])
+        redo.setEnabled(False)
+        self.edit_history.canRedoChanged.connect(redo.setEnabled)
+        edit.addSeparator()
         edit.addAction("Duplica selezione", self.duplicate)
         edit.addAction("Ruota selezione", self.rotate)
         edit.addAction("Rimuovi selezione", self.remove)
@@ -323,6 +355,8 @@ class Window(QMainWindow):
             self.import_files(paths)
 
     def import_files(self, paths):
+        generation = self.project_generation
+
         def scan():
             new, errors = [], []
             for path in paths:
@@ -333,6 +367,8 @@ class Window(QMainWindow):
             return new, errors
 
         def done(result):
+            if generation != self.project_generation:
+                return
             new, errors = result
             self.assets.extend(new)
             for asset in new:
@@ -428,7 +464,28 @@ class Window(QMainWindow):
             self.fill_table(target)
             self.changed()
 
-    def changed(self, *_):
+    def job_state(self):
+        return tuple(self.assets), self.settings()
+
+    def restore_edit(self, state):
+        assets, settings = state
+        if tuple(self.assets) != assets:
+            row = self.table.currentRow()
+            self.assets = list(assets)
+            self.fill_table(min(row, len(assets) - 1))
+        if self.settings() != settings:
+            self.sidebar.apply(settings)
+        self.edit_state = state
+        self.schedule_rebuild()
+
+    def changed(self):
+        state = self.job_state()
+        if self.edit_state is not None and state != self.edit_state:
+            self.edit_history.push(JobEdit(self, self.edit_state, state))
+        self.edit_state = state
+        self.schedule_rebuild()
+
+    def schedule_rebuild(self):
         self.revision += 1
         self.debounce.start()
 
@@ -700,8 +757,11 @@ class Window(QMainWindow):
             self.output_dir.setText(doc.get("destination", ""))
             self.sidebar.apply(s)
             self.project_path = path
+            self.project_generation += 1
             self.fill_table()
-            self.changed()
+            self.edit_history.clear()
+            self.edit_state = self.job_state()
+            self.schedule_rebuild()
         except (OSError, ValueError, KeyError, TypeError) as exc:
             QMessageBox.warning(self, "Apertura lavoro", str(exc))
 

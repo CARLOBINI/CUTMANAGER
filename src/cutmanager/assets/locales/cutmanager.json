@@ -1348,5 +1348,25 @@
     "pt": "Conclua o registo em devstudio.it. Descarregue o ficheiro e selecione «Importar ficheiro de licença…» nesta janela.",
     "zh_CN": "在 devstudio.it 完成注册。下载文件，然后在此窗口选择“导入许可证文件…”。",
     "ja": "devstudio.it で登録を完了してください。ファイルをダウンロードし、このウィンドウで「ライセンスファイルをインポート…」を選びます。"
+  },
+  "Annulla modifica": {
+    "it": "Annulla",
+    "en": "Undo",
+    "es": "Deshacer",
+    "de": "Rückgängig",
+    "fr": "Annuler",
+    "pt": "Desfazer",
+    "zh_CN": "撤销",
+    "ja": "元に戻す"
+  },
+  "Ripeti modifica": {
+    "it": "Ripeti",
+    "en": "Redo",
+    "es": "Rehacer",
+    "de": "Wiederholen",
+    "fr": "Rétablir",
+    "pt": "Refazer",
+    "zh_CN": "重做",
+    "ja": "やり直す"
   }
 }
