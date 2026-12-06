@@ -3,6 +3,25 @@
 Prima versione Windows del montaggio per Fotoba. Il pacchetto di sviluppo si avvia con
 `dist\CutManager\CutManager.exe`. Tieni la cartella `_internal` accanto all’eseguibile.
 
+## Setup Windows
+
+Il setup installa CutManager per l’utente corrente e scarica da DevSupport
+quattro archivi per applicazione, Qt, librerie di immagini e PDF, e motore di
+licenza. Verifica gli SHA-256 prima di installare. La disinstallazione è
+disponibile da **App installate** in Windows.
+
+Per compilare il setup di una build esistente con Inno Setup 6.4.3:
+
+```powershell
+python tools/build_setup.py --iscc "C:\percorso\ISCC.exe" --app-dir dist/CutManager --version 0.1.0
+```
+
+L’output è in `dist/setup`. Il setup pubblico legge gli archivi da
+`https://devsupport.it/CutManager/packages/`. Per una prova senza Internet,
+lascia la cartella `packages` accanto a `CutManagerSetup.exe` e avvia
+`.\CutManagerSetup.exe /OFFLINE`. Entrambe le modalità verificano gli stessi
+hash.
+
 ## Prova il flusso
 
 1. Apri i file vettoriali o raster oppure trascinali nella finestra.
