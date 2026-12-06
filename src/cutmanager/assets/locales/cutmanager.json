@@ -1488,5 +1488,285 @@
     "pt": "Aproxime a imagem de uma posição válida.",
     "zh_CN": "将图像移到有效位置附近。",
     "ja": "画像を配置可能な位置に近づけてください。"
+  },
+  "Dimostrazione Fotoba XLA": {
+    "it": "Dimostrazione Fotoba XLA",
+    "en": "Fotoba XLA demonstration",
+    "es": "Demostración Fotoba XLA",
+    "de": "Fotoba-XLA-Demonstration",
+    "fr": "Démonstration Fotoba XLA",
+    "pt": "Demonstração Fotoba XLA",
+    "zh_CN": "Fotoba XLA 演示",
+    "ja": "Fotoba XLA デモ"
+  },
+  "Area di lavoro": {
+    "it": "Area di lavoro",
+    "en": "Work area",
+    "es": "Área de trabajo",
+    "de": "Arbeitsfläche",
+    "fr": "Zone de travail",
+    "pt": "Área de trabalho",
+    "zh_CN": "工作区",
+    "ja": "作業領域"
+  },
+  "Come da originale": {
+    "it": "Come da originale",
+    "en": "As is",
+    "es": "Original",
+    "de": "Originalgröße",
+    "fr": "Format d’origine",
+    "pt": "Como no original",
+    "zh_CN": "按原始尺寸",
+    "ja": "原寸"
+  },
+  "Personalizzato": {
+    "it": "Personalizzato",
+    "en": "Custom",
+    "es": "Personalizado",
+    "de": "Benutzerdefiniert",
+    "fr": "Personnalisé",
+    "pt": "Personalizado",
+    "zh_CN": "自定义",
+    "ja": "カスタム"
+  },
+  "Tolleranza": {
+    "it": "Tolleranza",
+    "en": "Tolerance",
+    "es": "Tolerancia",
+    "de": "Toleranz",
+    "fr": "Tolérance",
+    "pt": "Tolerância",
+    "zh_CN": "容差",
+    "ja": "許容差"
+  },
+  "Elenco formati": {
+    "it": "Elenco formati",
+    "en": "Format list",
+    "es": "Lista de formatos",
+    "de": "Formatliste",
+    "fr": "Liste des formats",
+    "pt": "Lista de formatos",
+    "zh_CN": "格式列表",
+    "ja": "形式リスト"
+  },
+  "Marche e lame XLA": {
+    "it": "Marche e lame XLA",
+    "en": "XLA marks and blades",
+    "es": "Marcas y cuchillas XLA",
+    "de": "XLA-Marken und Messer",
+    "fr": "Repères et lames XLA",
+    "pt": "Marcas e lâminas XLA",
+    "zh_CN": "XLA 标记与刀片",
+    "ja": "XLA マークと刃"
+  },
+  "Montaggio manuale": {
+    "it": "Montaggio manuale",
+    "en": "Manual layout",
+    "es": "Montaje manual",
+    "de": "Manuelle Anordnung",
+    "fr": "Imposition manuelle",
+    "pt": "Montagem manual",
+    "zh_CN": "手动排版",
+    "ja": "手動面付け"
+  },
+  "Controllo finale": {
+    "it": "Controllo finale",
+    "en": "Final check",
+    "es": "Revisión final",
+    "de": "Abschlusskontrolle",
+    "fr": "Vérification finale",
+    "pt": "Verificação final",
+    "zh_CN": "最终检查",
+    "ja": "最終確認"
+  },
+  "Dettaglio dentini": {
+    "it": "Dettaglio dentini",
+    "en": "Notch detail",
+    "es": "Detalle de muescas",
+    "de": "Kerben im Detail",
+    "fr": "Détail des encoches",
+    "pt": "Detalhe dos entalhes",
+    "zh_CN": "缺口细节",
+    "ja": "切り欠きの詳細"
+  },
+  "Lame ferme": {
+    "it": "Lame ferme",
+    "en": "Blades stay put",
+    "es": "Cuchillas fijas",
+    "de": "Messer bleiben stehen",
+    "fr": "Lames fixes",
+    "pt": "Lâminas fixas",
+    "zh_CN": "刀片保持位置",
+    "ja": "刃の位置を維持"
+  },
+  "Cambio posizione": {
+    "it": "Cambio posizione",
+    "en": "Blade positions change",
+    "es": "Cambio de posición",
+    "de": "Messerposition ändert sich",
+    "fr": "Changement de position",
+    "pt": "Mudança de posição",
+    "zh_CN": "刀片换位",
+    "ja": "刃の位置を変更"
+  },
+  "Ripeti animazione": {
+    "it": "Ripeti animazione",
+    "en": "Replay animation",
+    "es": "Repetir animación",
+    "de": "Animation wiederholen",
+    "fr": "Rejouer l’animation",
+    "pt": "Repetir animação",
+    "zh_CN": "重播动画",
+    "ja": "アニメーションを再生"
+  },
+  "Trascina con il sinistro": {
+    "it": "Trascina con il sinistro",
+    "en": "Drag with the left button",
+    "es": "Arrastra con el botón izquierdo",
+    "de": "Mit der linken Taste ziehen",
+    "fr": "Glisser avec le bouton gauche",
+    "pt": "Arraste com o botão esquerdo",
+    "zh_CN": "按住左键拖动",
+    "ja": "左ボタンでドラッグ"
+  },
+  "Tasto destro · 90°": {
+    "it": "Tasto destro · 90°",
+    "en": "Right button · 90°",
+    "es": "Botón derecho · 90°",
+    "de": "Rechte Taste · 90°",
+    "fr": "Bouton droit · 90°",
+    "pt": "Botão direito · 90°",
+    "zh_CN": "右键 · 90°",
+    "ja": "右ボタン · 90°"
+  },
+  "Avvicina il soggetto": {
+    "it": "Avvicina il soggetto",
+    "en": "Move the image closer",
+    "es": "Acerca la imagen",
+    "de": "Bild näher heranziehen",
+    "fr": "Rapprocher l’image",
+    "pt": "Aproxime a imagem",
+    "zh_CN": "移近图像",
+    "ja": "画像を近づける"
+  },
+  "Rettangolo di aggancio": {
+    "it": "Rettangolo di aggancio",
+    "en": "Snap rectangle",
+    "es": "Rectángulo de ajuste",
+    "de": "Einrastrahmen",
+    "fr": "Rectangle d’accrochage",
+    "pt": "Retângulo de encaixe",
+    "zh_CN": "吸附矩形",
+    "ja": "スナップ枠"
+  },
+  "Posizione confermata": {
+    "it": "Posizione confermata",
+    "en": "Position confirmed",
+    "es": "Posición confirmada",
+    "de": "Position bestätigt",
+    "fr": "Position confirmée",
+    "pt": "Posição confirmada",
+    "zh_CN": "位置已确认",
+    "ja": "配置を確定"
+  },
+  "%1 × %2 mm · %3 righe": {
+    "it": "%1 × %2 mm · %3 righe",
+    "en": "%1 × %2 mm · %3 rows",
+    "es": "%1 × %2 mm · %3 filas",
+    "de": "%1 × %2 mm · %3 Reihen",
+    "fr": "%1 × %2 mm · %3 rangées",
+    "pt": "%1 × %2 mm · %3 linhas",
+    "zh_CN": "%1 × %2 毫米 · %3 行",
+    "ja": "%1 × %2 mm · %3 行"
+  },
+  "Il rotolo ha una larghezza fissa. CutManager calcola l’altezza del foglio unico in base alle righe, ai margini e alle marche.": {
+    "it": "Il rotolo ha una larghezza fissa. CutManager calcola l’altezza del foglio unico in base alle righe, ai margini e alle marche.",
+    "en": "The roll has a fixed width. CutManager calculates the length of one continuous sheet from the rows, margins and marks.",
+    "es": "El rollo tiene un ancho fijo. CutManager calcula la altura de una hoja continua a partir de las filas, los márgenes y las marcas.",
+    "de": "Die Rolle hat eine feste Breite. CutManager berechnet die Länge des durchgehenden Bogens aus Reihen, Rändern und Marken.",
+    "fr": "Le rouleau a une largeur fixe. CutManager calcule la longueur de la feuille continue à partir des rangées, des marges et des repères.",
+    "pt": "O rolo tem largura fixa. O CutManager calcula a altura da folha contínua com base nas linhas, margens e marcas.",
+    "zh_CN": "卷材宽度固定。CutManager 根据各行、边距和标记计算单张连续版面的高度。",
+    "ja": "ロールの幅は固定です。CutManager は行、余白、マークから連続シートの長さを計算します。"
+  },
+  "Ogni ingombro parte dalle dimensioni originali. CutManager compone righe compatibili e apre una nuova riga quando serve.": {
+    "it": "Ogni ingombro parte dalle dimensioni originali. CutManager compone righe compatibili e apre una nuova riga quando serve.",
+    "en": "Each shape starts at its original size. CutManager groups compatible images and starts a new row when needed.",
+    "es": "Cada figura parte de su tamaño original. CutManager agrupa imágenes compatibles y abre una fila cuando hace falta.",
+    "de": "Jede Fläche beginnt in Originalgröße. CutManager gruppiert passende Bilder und eröffnet bei Bedarf eine neue Reihe.",
+    "fr": "Chaque gabarit part de sa taille d’origine. CutManager regroupe les images compatibles et crée une rangée si nécessaire.",
+    "pt": "Cada forma começa no tamanho original. O CutManager agrupa imagens compatíveis e abre uma nova linha quando necessário.",
+    "zh_CN": "各版块采用原始尺寸。CutManager 将兼容图像放在同一行，并在需要时换行。",
+    "ja": "各図形は原寸です。CutManager は並べられる画像を同じ行に配置し、必要に応じて改行します。"
+  },
+  "Qui il formato è 205 × 240 mm. Gli ingombri prendono la stessa larghezza e altezza e formano righe regolari.": {
+    "it": "Qui il formato è 205 × 240 mm. Gli ingombri prendono la stessa larghezza e altezza e formano righe regolari.",
+    "en": "The custom format is 205 × 240 mm. Each frame has the same width and height, so the rows are uniform.",
+    "es": "El formato es de 205 × 240 mm. Todos los marcos tienen el mismo ancho y alto y forman filas regulares.",
+    "de": "Das Format ist 205 × 240 mm. Alle Rahmen sind gleich breit und hoch und bilden gleichmäßige Reihen.",
+    "fr": "Le format est de 205 × 240 mm. Les cadres ont la même taille et forment des rangées régulières.",
+    "pt": "O formato é de 205 × 240 mm. As áreas ocupam a mesma largura e altura e formam linhas regulares.",
+    "zh_CN": "自定义格式为 205 × 240 毫米。每个框宽高相同，因此各行整齐一致。",
+    "ja": "カスタム形式は 205 × 240 mm です。各枠の幅と高さがそろい、均一な行になります。"
+  },
+  "Con una tolleranza di 12 mm, altezze vicine possono entrare nella stessa riga. Osserva i soggetti A e B.": {
+    "it": "Con una tolleranza di 12 mm, altezze vicine possono entrare nella stessa riga. Osserva i soggetti A e B.",
+    "en": "With a 12 mm tolerance, images of similar heights can share a row. Look at A and B.",
+    "es": "Con una tolerancia de 12 mm, las alturas parecidas pueden compartir fila. Observa A y B.",
+    "de": "Bei 12 mm Toleranz können ähnliche Höhen in einer Reihe liegen. Sieh dir A und B an.",
+    "fr": "Une tolérance de 12 mm permet de placer des hauteurs proches dans la même rangée. Observez A et B.",
+    "pt": "Com tolerância de 12 mm, alturas próximas podem partilhar a mesma linha. Compare A e B.",
+    "zh_CN": "容差为 12 毫米时，相近的高度可以排在同一行。请观察 A 和 B。",
+    "ja": "許容差が 12 mm の場合、高さが近い画像を同じ行に配置できます。A と B を確認してください。"
+  },
+  "CutManager sceglie, tra i formati compatibili nell’elenco, quello più vicino alle dimensioni del soggetto.": {
+    "it": "CutManager sceglie, tra i formati compatibili nell’elenco, quello più vicino alle dimensioni del soggetto.",
+    "en": "CutManager chooses the closest compatible format in the list for each image.",
+    "es": "CutManager elige el formato compatible de la lista más próximo a cada imagen.",
+    "de": "CutManager wählt für jedes Bild das passendste kompatible Format aus der Liste.",
+    "fr": "CutManager choisit dans la liste le format compatible le plus proche de chaque image.",
+    "pt": "O CutManager escolhe da lista o formato compatível mais próximo de cada imagem.",
+    "zh_CN": "CutManager 从列表中为每张图像选择尺寸最接近的兼容格式。",
+    "ja": "CutManager はリストから各画像の寸法に最も近い適合形式を選びます。"
+  },
+  "Nelle due prime righe le posizioni di taglio coincidono e le lame possono restare ferme. Quando la geometria cambia, entra in gioco un nuovo barcode. I barcode qui sono simulati.": {
+    "it": "Nelle due prime righe le posizioni di taglio coincidono e le lame possono restare ferme. Quando la geometria cambia, entra in gioco un nuovo barcode. I barcode qui sono simulati.",
+    "en": "The first two rows use the same cuts, so the blades can stay in place. A new barcode is used when the geometry changes. The example barcodes are simulated.",
+    "es": "Las dos primeras filas usan los mismos cortes y las cuchillas mantienen su posición. Un cambio de geometría requiere otro código. Los códigos de ejemplo son simulados.",
+    "de": "Die ersten zwei Reihen haben gleiche Schnittpositionen. Bei geänderten Abmessungen folgt ein neuer Barcode. Die Beispielbarcodes sind simuliert.",
+    "fr": "Les deux premières rangées ont les mêmes coupes. Un nouveau code-barres intervient lorsque la géométrie change. Les codes affichés sont simulés.",
+    "pt": "As duas primeiras linhas têm os mesmos cortes. Quando as medidas mudam, é usado outro código de barras. Os códigos mostrados são simulados.",
+    "zh_CN": "前两行的切割位置相同，刀片可保持不动。几何布局变化时会使用新条码。此处条码仅为模拟。",
+    "ja": "最初の2行は同じ切断位置なので刃が動きません。形状が変わる場合は新しいバーコードを使用します。ここでのコードは模擬表示です。"
+  },
+  "Segui il soggetto C. Il tasto destro lo ruota, il rettangolo indica l’aggancio e le righe si spostano. Al rilascio gli altri soggetti mantengono le loro dimensioni.": {
+    "it": "Segui il soggetto C. Il tasto destro lo ruota, il rettangolo indica l’aggancio e le righe si spostano. Al rilascio gli altri soggetti mantengono le loro dimensioni.",
+    "en": "Follow C. The right button rotates it, the rectangle shows the snap position and rows move. When you release it, the other images retain their sizes.",
+    "es": "Sigue C. El botón derecho lo gira, el rectángulo indica dónde encaja y las filas se mueven. Las otras imágenes mantienen su tamaño.",
+    "de": "Verfolge C. Die rechte Maustaste dreht das Bild. Der Rahmen zeigt die Einrastposition, die Reihen verschieben sich. Andere Bilder behalten ihre Größe.",
+    "fr": "Suivez C. Le bouton droit le fait pivoter. Le rectangle indique la position et les rangées se déplacent sans changer la taille des autres images.",
+    "pt": "Siga C. O botão direito roda a imagem, o retângulo indica o encaixe e as linhas deslocam-se. As outras imagens mantêm o tamanho.",
+    "zh_CN": "请观察 C。右键会旋转图像，矩形显示吸附位置，各行随之移动。松开后，其他图像保持原尺寸。",
+    "ja": "C を見てください。右クリックで回転し、枠が配置位置を示して行が移動します。ほかの画像のサイズは維持されます。"
+  },
+  "Sul lavoro reale controlla le marche e risolvi gli eventuali soggetti fuori area prima di esportare il foglio in PDF o TIFF.": {
+    "it": "Sul lavoro reale controlla le marche e risolvi gli eventuali soggetti fuori area prima di esportare il foglio in PDF o TIFF.",
+    "en": "In a real job, check the marks and fix any out-of-bounds images before exporting the sheet to PDF or TIFF.",
+    "es": "En el trabajo real, revisa las marcas y corrige las imágenes fuera del área antes de exportar a PDF o TIFF.",
+    "de": "Prüfe im Auftrag die Marken und korrigiere Bilder außerhalb der Fläche vor dem Export als PDF oder TIFF.",
+    "fr": "Dans un travail réel, vérifiez les repères et corrigez les images hors zone avant l’export PDF ou TIFF.",
+    "pt": "Num trabalho real, verifique as marcas e corrija imagens fora da área antes de exportar para PDF ou TIFF.",
+    "zh_CN": "实际作业中，请检查标记并处理超出区域的图像，然后导出为 PDF 或 TIFF。",
+    "ja": "実際のジョブではマークを確認し、範囲外の画像を修正してから PDF または TIFF に書き出します。"
+  },
+  "Ingombri di esempio": {
+    "it": "Ingombri di esempio",
+    "en": "Sample shapes",
+    "es": "Figuras de ejemplo",
+    "de": "Beispielflächen",
+    "fr": "Gabarits d’exemple",
+    "pt": "Formas de exemplo",
+    "zh_CN": "示例版块",
+    "ja": "サンプル図形"
   }
 }

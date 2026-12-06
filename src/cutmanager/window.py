@@ -393,8 +393,9 @@ class Window(QMainWindow):
     def assistant_from_toolbar(self):
         self.assistant.open_chat()
 
-    def assistant_menu_from_toolbar(self, position):
-        self.assistant.menu().exec(position)
+    def assistant_menu_from_toolbar(self, menu):
+        menu.clear()
+        self.assistant.menu(menu)
 
     def make_menu(self):
         menu = self.menuBar().addMenu("&File")
@@ -437,6 +438,7 @@ class Window(QMainWindow):
         help_menu = self.menuBar().addMenu("?")
         chat = help_menu.addAction("Assistente IA", self.assistant.open_chat)
         chat.setShortcut("F1")
+        help_menu.addAction("Dimostrazione Fotoba XLA", self.assistant.open_xla_demo)
         tour = help_menu.addMenu("Presentazione")
         tour.aboutToShow.connect(lambda: (tour.clear(), self.assistant.menu(tour)))
         help_menu.addAction("Impostazioni assistente", self.assistant.configure)
@@ -1459,6 +1461,8 @@ class Window(QMainWindow):
         self.cancel_table_drag()
         self.save_workspace()
         self.assistant.cancel()
+        if self.assistant.demo is not None:
+            self.assistant.demo.close()
         self.assistant.guide.close()
         self.assistant.guide.robot.hide()
         self.pool.shutdown(wait=False, cancel_futures=True)

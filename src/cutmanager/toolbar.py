@@ -1,6 +1,6 @@
-from PySide6.QtCore import QRect, Qt
-from PySide6.QtGui import QPainter, QPixmap
-from PySide6.QtWidgets import QHBoxLayout, QPushButton, QStyle, QStyleOptionFocusRect, QToolButton, QWidget
+from PySide6.QtCore import QRect, QSize, Qt
+from PySide6.QtGui import QIcon, QPainter, QPixmap
+from PySide6.QtWidgets import QHBoxLayout, QMenu, QStyle, QStyleOptionFocusRect, QToolButton, QWidget
 
 
 class ArtworkButton(QToolButton):
@@ -52,15 +52,24 @@ class XojoToolbar(QWidget):
         layout.setSpacing(3)
         for key, label, action in actions:
             layout.addWidget(ArtworkButton(path, key, label, action))
-        help_button = QPushButton("[Click for Help]", objectName="guide_assistant")
+        help_button = QToolButton(objectName="guide_assistant")
+        help_button.setText("Assistente IA")
+        help_button.setToolTip("Assistente IA (F1)")
+        help_button.setIcon(QIcon(str(path.parent / "assistant" / "robot.svg")))
+        help_button.setIconSize(QSize(32, 32))
+        help_button.setFixedHeight(52)
         help_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        help_button.setStyleSheet("QPushButton {color:white; background:transparent; border:0; padding:2px 6px;}"
-                                  "QPushButton:hover {text-decoration:underline;}")
+        help_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        help_button.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
+        help_button.setStyleSheet("QToolButton {color:#202020; background:transparent; padding:3px 7px;}"
+                                  "QToolButton:hover {background:rgba(255,255,255,90);}"
+                                  "QToolButton:pressed {background:rgba(0,0,0,30);}")
         help_button.clicked.connect(assistant)
-        help_button.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
-        help_button.customContextMenuRequested.connect(lambda point: assistant_menu(help_button.mapToGlobal(point)))
-        layout.addSpacing(20)
-        layout.addWidget(help_button, alignment=Qt.AlignmentFlag.AlignBottom)
+        menu = QMenu(help_button)
+        menu.aboutToShow.connect(lambda: assistant_menu(menu))
+        help_button.setMenu(menu)
+        layout.addSpacing(12)
+        layout.addWidget(help_button)
         layout.addStretch()
 
     def paintEvent(self, event):

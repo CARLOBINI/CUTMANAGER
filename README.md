@@ -65,6 +65,12 @@ Il menu **Lingua** usa le otto lingue di DevStudio 8i. Le traduzioni condivise
 vengono importate dal suo Git, le etichette specifiche di CutManager sono nel
 catalogo locale. La lingua scelta vale anche per le visite e le risposte in chat.
 
+La prima apertura propone la **Dimostrazione Fotoba XLA** con ingombri di
+esempio. Mostra i quattro modi di impaginazione, i dentini delle marche e una
+simulazione del montaggio manuale. La dimostrazione esegue il motore di
+impaginazione in una finestra separata, preserva il lavoro aperto e si può
+richiamare dalla freccia accanto al tasto **Assistente IA**.
+
 **F1** apre la chat. Il robot e la voce sono configurabili. Dal menu **?** si
 possono ripetere la presentazione completa e aprire visite per argomento. Il robot
 si sposta fra i controlli e mostra le istruzioni nel fumetto. Le presentazioni

@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
 
 from .assistant_service import AssistantService, CLIENT, Conversation
 from .i18n import tr
+from .xla_demo import TITLE as XLA_DEMO_TITLE, TOUR_ID as XLA_DEMO_ID, XlaDemo
 
 ASSETS = Path(__file__).with_name("assets")
 ASSISTANT = ASSETS / "assistant"
@@ -79,6 +80,7 @@ class Assistant:
         self.window, self.prefs = window, window.prefs
         self.service = AssistantService(window)
         self.chat = None
+        self.demo = None
         self.license_request = None
         self.errors = []
         self.activity = []
@@ -98,11 +100,21 @@ class Assistant:
             self.guide.show_step()
 
     def launch(self):
-        if self.prefs.value("assistant/robot", True, type=bool):
-            self.guide.show_robot()
-            if not self.prefs.value("assistant/intro", False, type=bool):
-                self.prefs.setValue("assistant/intro", True)
-                self.guide.start("presentazione")
+        if not self.prefs.value("assistant/xlaDemoSeen", False, type=bool):
+            self.open_xla_demo()
+
+    def open_xla_demo(self):
+        if self.demo is None:
+            self.demo = XlaDemo(self.window)
+        if not self.demo.isVisible():
+            self.guide.close()
+            self.demo.steps.setCurrentRow(0)
+            self.demo.show()
+            self.prefs.setValue("assistant/xlaDemoSeen", True)
+            self.prefs.sync()
+        self.demo.raise_()
+        self.demo.activateWindow()
+        return True
 
     def record_activity(self, action):
         self.activity = [*self.activity[-14:], action]
@@ -114,6 +126,7 @@ class Assistant:
 
     def menu(self, menu=None):
         menu = menu or QMenu(self.window)
+        menu.addAction(tr(XLA_DEMO_TITLE), self.open_xla_demo)
         menu.addAction(tr("Apri la chat"), self.open_chat)
         menu.addAction(tr("Ripeti presentazione"), lambda: self.guide.start("presentazione"))
         features = menu.addMenu(tr("Funzionalità"))
@@ -129,6 +142,8 @@ class Assistant:
         return values.get(self.window.language.code) or values.get("en") or values.get("it", "")
 
     def open_chat(self):
+        if self.prefs.value("assistant/robot", True, type=bool) and not self.guide.robot.isVisible():
+            self.guide.show_robot()
         if self.chat is None:
             self.chat = QDialog(self.window, Qt.WindowType.Tool)
             self.chat.setWindowTitle("Assistente IA")
@@ -250,12 +265,13 @@ class Assistant:
     def prompt(self):
         languages = dict(self.window.language.choices)
         language = languages.get(self.window.language.code, "English")
-        tours = ", ".join(t["id"] for t in self.tours)
+        tours = ", ".join([XLA_DEMO_ID, *(t["id"] for t in self.tours)])
         return (
             f"Sei l'assistente di CutManager di DevStudio. Rispondi in {language}, con termini dell'interfaccia. "
             "CutManager impagina file e genera output per Fotoba. Non attribuirgli funzioni RIP, driver o stampa fisica. "
             "Usa passi brevi, consulta la guida per dati tecnici e gli errori per diagnosi. Non inventare funzioni o conferme. "
             "Per mostrare una funzione usa start_tour, per un controllo point_at. "
+            f"Quando l'utente vuole vedere una dimostrazione di impaginazione Fotoba XLA o del trascinamento manuale, usa start_tour con id {XLA_DEMO_ID}. "
             "Usa gli strumenti solo per la richiesta dell'utente. Non chiedere codici, password o dati personali. "
             "Puoi aprire solo una bozza di segnalazione e non puoi inviarla. "
             f"Presentazioni: {tours}. Zone: {json.dumps(ZONES, ensure_ascii=False)}. "
@@ -279,7 +295,8 @@ class Assistant:
         if name == "point_at":
             return {"ok": self.guide.point(str(args.get("zone", "")), redact(str(args.get("text", ""))))}
         if name == "start_tour":
-            return {"ok": self.guide.start(str(args.get("id", "")))}
+            tour = str(args.get("id", ""))
+            return {"ok": self.open_xla_demo() if tour == XLA_DEMO_ID else self.guide.start(tour)}
         if name == "prepare_problem_report":
             self.report(redact(str(args.get("summary", ""))))
             return {"bozza_aperta": True, "inviata": False}
