@@ -9,10 +9,10 @@ import re
 import sys
 import unicodedata
 
-from PySide6.QtCore import QEvent, QEasingCurve, QPoint, QPointF, QProcess, QPropertyAnimation, QRectF, QTimer, Qt
-from PySide6.QtGui import QColor, QKeySequence, QLinearGradient, QPainter, QPainterPath, QPen, QRadialGradient, QShortcut
+from PySide6.QtCore import QAbstractAnimation, QEvent, QEasingCurve, QObject, QPoint, QPointF, QProcess, QPropertyAnimation, QRectF, QTimer, Qt
+from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPainterPath, QPen, QRadialGradient
 from PySide6.QtWidgets import (
-    QCheckBox, QDialog, QDialogButtonBox, QFormLayout, QFrame, QHBoxLayout,
+    QApplication, QCheckBox, QDialog, QDialogButtonBox, QFormLayout, QFrame, QHBoxLayout,
     QLabel, QLineEdit, QMenu, QMessageBox, QPlainTextEdit, QPushButton,
     QToolButton, QVBoxLayout, QWidget,
 )
@@ -108,7 +108,10 @@ class Assistant:
 
     def language_changed(self):
         if self.guide.card.isVisible():
-            self.guide.show_step()
+            if self.guide.confirming:
+                self.guide.update_confirmation()
+            else:
+                self.guide.show_step()
 
     def launch(self):
         if not self.prefs.value("assistant/xlaTableDemoSeen", False, type=bool):
@@ -149,7 +152,14 @@ class Assistant:
         menu.addSeparator()
         menu.addAction(tr("Impostazioni assistente"), self.configure)
         menu.addAction(tr("Segnala problema"), self.report)
+        menu.addSeparator()
+        menu.addAction(tr("Chiudi"), self.close_from_menu)
         return menu
+
+    def close_from_menu(self):
+        self.guide.close_robot()
+        if self.chat is not None:
+            self.chat.close()
 
     def localized(self, values):
         return values.get(self.window.language.code) or values.get("en") or values.get("it", "")
@@ -505,14 +515,17 @@ class SpeechBubble(QDialog):
         p.drawRoundedRect(QRectF(30, 10, 28, 3), 1.5, 1.5)
 
 
-class Guide:
+class Guide(QObject):
     def __init__(self, assistant):
+        super().__init__(assistant.window)
         self.assistant = assistant
         self.window = assistant.window
         self.robot = Robot(self)
         self.steps, self.index = [], 0
         self.demo = None
         self.robot_before_demo = None
+        self.confirming = False
+        self.paused_for_confirmation = ()
         self.highlight = QFrame(self.window)
         self.highlight.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.highlight.setStyleSheet("QFrame {border: 3px solid #ee3930; border-radius: 4px; background: transparent;}")
@@ -547,24 +560,100 @@ class Guide:
         self.replay.setToolTip("Ripeti animazione")
         self.replay.clicked.connect(self.replay_demo)
         self.replay.hide()
-        for button in (self.back, self.replay, self.next, self.stop):
+        self.step_buttons = (self.back, self.replay, self.next, self.stop)
+        self.confirm_close = QPushButton("Sì, chiudi")
+        self.confirm_close.clicked.connect(self.close_robot)
+        self.confirm_no = QPushButton("No")
+        self.confirm_no.clicked.connect(self.resume)
+        for button in (*self.step_buttons, self.confirm_close, self.confirm_no):
             buttons.addWidget(button)
+        self.confirm_close.hide()
+        self.confirm_no.hide()
         self.next.setStyleSheet("QPushButton:enabled{background:#ef2525;color:white;border:0;"
                                 "border-radius:11px;padding:5px 12px;font-weight:600;}"
                                 "QPushButton:enabled:hover{background:#d41c1c;}")
         layout.addLayout(buttons)
         self.animation = QPropertyAnimation(self.robot, b"pos", self.window)
         self.animation.setEasingCurve(QEasingCurve.Type.InOutCubic)
-        self.card.shortcut = QShortcut(QKeySequence(Qt.Key.Key_Escape), self.card)
-        self.card.shortcut.activated.connect(self.close)
-        self.demo_shortcut = QShortcut(QKeySequence(Qt.Key.Key_Escape), self.window)
-        self.demo_shortcut.setEnabled(False)
-        self.demo_shortcut.activated.connect(self.close)
         self.card.host = self
         self.window.installEventFilter(self.card)
+        QApplication.instance().installEventFilter(self)
+
+    def eventFilter(self, source, event):
+        if event.type() != QEvent.Type.KeyPress or event.key() != Qt.Key.Key_Escape:
+            return False
+        if QApplication.activeModalWidget() or QApplication.activePopupWidget():
+            return False
+        if not (self.robot.isVisible() or self.card.isVisible()) or self.window.view.press_point is not None:
+            return False
+        if not isinstance(source, QWidget) or source.window() not in (
+            self.window, self.robot, self.card, self.assistant.chat,
+        ):
+            return False
+        if not event.isAutoRepeat():
+            if self.confirming:
+                self.close_robot()
+            else:
+                self.ask_close()
+        return True
+
+    def ask_close(self):
+        self.confirming = True
+        self.paused_for_confirmation = tuple(
+            animation for animation in (self.animation, self.demo.animation if self.demo else None)
+            if animation is not None and animation.state() == QAbstractAnimation.State.Running
+        )
+        for animation in self.paused_for_confirmation:
+            animation.pause()
+        self.typer.stop()
+        self.update_confirmation()
+        if not self.card.isVisible():
+            bounds = self.robot.screen().availableGeometry()
+            robot = self.robot.frameGeometry()
+            self.card.adjustSize()
+            x = robot.right() if robot.right() + self.card.width() <= bounds.right() else robot.left() - self.card.width()
+            y = min(robot.top(), bounds.bottom() - self.card.height())
+            self.card.move(max(bounds.left(), x), max(bounds.top(), y))
+        self.card.show()
+        self.card.raise_()
+
+    def update_confirmation(self):
+        self.caption.setMinimumHeight(0)
+        self.caption.setText(tr("Vuoi chiudermi?"))
+        self.count.hide()
+        for button in self.step_buttons:
+            button.hide()
+        self.confirm_close.show()
+        self.confirm_no.show()
+        self.card.adjustSize()
+
+    def resume(self):
+        self.reset_confirmation()
+        if not self.steps:
+            self.card.hide()
+            return
+        self.caption.setText(self.caption_text)
+        self.caption.setMinimumHeight(self.caption.heightForWidth(self.caption.width()))
+        self.replay.setVisible(self.demo is not None and self.index == 6)
+        self.card.adjustSize()
+        for animation in self.paused_for_confirmation:
+            animation.resume()
+        self.paused_for_confirmation = ()
+
+    def reset_confirmation(self):
+        self.confirming = False
+        self.confirm_close.hide()
+        self.confirm_no.hide()
+        self.count.show()
+        for button in (self.back, self.next, self.stop):
+            button.show()
+
+    def close_robot(self):
+        self.close()
+        self.robot.hide()
 
     def reposition_demo(self):
-        if self.demo is not None and self.card.isVisible():
+        if self.demo is not None and self.card.isVisible() and not self.confirming:
             self.highlight_target(self.demo.canvas)
             self.place_card(self.demo.canvas, animate=False)
 
@@ -576,7 +665,6 @@ class Guide:
         self.steps = [{"zona": "preview_demo", "titolo": title, "testo": {"it": text}}
                       for title, text in XLA_DEMO_STEPS]
         self.index = 0
-        self.demo_shortcut.setEnabled(True)
         self.show_step()
 
     def replay_demo(self):
@@ -691,6 +779,9 @@ class Guide:
         self.show_step()
 
     def close(self):
+        self.reset_confirmation()
+        self.paused_for_confirmation = ()
+        self.steps = []
         self.typer.stop()
         self.animation.stop()
         self.card.hide()
@@ -698,7 +789,6 @@ class Guide:
         if self.demo is not None:
             self.demo.animation.stop()
             self.demo = None
-            self.demo_shortcut.setEnabled(False)
             self.window.table_stack.setCurrentIndex(0)
             was_visible, position = self.robot_before_demo
             self.robot.move(position)

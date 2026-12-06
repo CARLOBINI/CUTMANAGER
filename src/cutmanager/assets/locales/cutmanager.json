@@ -1818,5 +1818,35 @@
     "pt": "Escreva uma pergunta… (Enter para enviar, Shift+Enter para uma nova linha)",
     "zh_CN": "输入问题…（Enter 发送，Shift+Enter 换行）",
     "ja": "質問を入力…（Enter で送信、Shift+Enter で改行）"
+  },
+  "Vuoi chiudermi?": {
+    "it": "Vuoi chiudermi?",
+    "en": "Do you want to close me?",
+    "es": "¿Quieres cerrarme?",
+    "de": "Möchtest du mich schließen?",
+    "fr": "Voulez-vous me fermer ?",
+    "pt": "Queres fechar-me?",
+    "zh_CN": "要关闭助手吗？",
+    "ja": "アシスタントを閉じますか？"
+  },
+  "Sì, chiudi": {
+    "it": "Sì, chiudi",
+    "en": "Yes, close",
+    "es": "Sí, cerrar",
+    "de": "Ja, schließen",
+    "fr": "Oui, fermer",
+    "pt": "Sim, fechar",
+    "zh_CN": "是，关闭",
+    "ja": "はい、閉じる"
+  },
+  "No": {
+    "it": "No",
+    "en": "No",
+    "es": "No",
+    "de": "Nein",
+    "fr": "Non",
+    "pt": "Não",
+    "zh_CN": "否",
+    "ja": "いいえ"
   }
 }
