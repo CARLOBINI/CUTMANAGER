@@ -1418,5 +1418,25 @@
     "pt": "Folha · %1 cópias",
     "zh_CN": "版面 · %1 份",
     "ja": "シート · %1 部"
+  },
+  "Fuori area": {
+    "it": "Fuori area",
+    "en": "Out of bounds",
+    "es": "Fuera del área",
+    "de": "Außerhalb",
+    "fr": "Hors zone",
+    "pt": "Fora da área",
+    "zh_CN": "超出区域",
+    "ja": "範囲外"
+  },
+  "Fuori area: %1": {
+    "it": "Fuori area: %1",
+    "en": "Out of bounds: %1",
+    "es": "Fuera del área: %1",
+    "de": "Außerhalb: %1",
+    "fr": "Hors zone : %1",
+    "pt": "Fora da área: %1",
+    "zh_CN": "超出区域：%1",
+    "ja": "範囲外：%1"
   }
 }

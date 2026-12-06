@@ -48,6 +48,33 @@ class LayoutTest(unittest.TestCase):
                 self.assertAlmostEqual(float(page.MediaBox[3]) * float(page.UserUnit) * 25.4 / 72,
                                        sheet.height, places=2)
 
+    def test_oversize_stays_on_continuous_roll_in_its_own_row(self):
+        normal = Asset("regular.png", 0, 340, 310)
+        wide = Asset("bokeh-791131.jpg", 0, 1763.89, 1175.81)
+        settings = Settings(width=1000, bleed=2)
+        sheet, = impose([normal, wide, normal], settings)
+        self.assertEqual(sheet.width, 1000)
+        self.assertEqual([len(row) for row in sheet.rows], [1, 1, 1])
+        first, overflow, last = sheet.frames
+        self.assertEqual([frame.outside for frame in sheet.frames], [False, True, False])
+        self.assertAlmostEqual(overflow.w, wide.width + 4)
+        self.assertAlmostEqual(overflow.h, wide.height + 4)
+        self.assertGreater(last.y, overflow.y + overflow.h)
+        self.assertGreater(sheet.height, first.h + overflow.h + last.h)
+        self.assertTrue(all(max(code.cuts) < 10000 for code in marks_for(sheet, settings)[1]))
+        resized, = impose([normal, wide, normal], replace(settings, width=1900))
+        self.assertTrue(all(not frame.outside for frame in resized.frames))
+        rotated, = impose([Asset("rotate.png", 0, 1500, 820)], settings)
+        self.assertFalse(rotated.frames[0].outside)
+        self.assertEqual(rotated.frames[0].rotation, 90)
+
+        with TemporaryDirectory() as folder:
+            for extension in ("pdf", "tiff"):
+                path = Path(folder) / ("roll." + extension)
+                with self.assertRaisesRegex(ValueError, "fuori larghezza"):
+                    export(path, [sheet], settings)
+                self.assertFalse(path.exists())
+
     def test_native_pdf_forms_spot_and_raster(self):
         with TemporaryDirectory() as folder:
             root = Path(folder)

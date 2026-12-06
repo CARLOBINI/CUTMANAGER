@@ -89,6 +89,7 @@ class Frame:
     w: float
     h: float
     rotation: int
+    outside: bool = False
 
 
 @dataclass
@@ -232,11 +233,15 @@ def _impose(assets, s):
         raise ValueError("L'area di lavoro è insufficiente dopo margini e marche.")
     variants = []
     for asset in assets:
-        sizes = tuple(size for size in candidates(asset, s)
+        choices = tuple(candidates(asset, s))
+        sizes = tuple(size for size in choices
                       if size[1] <= width + 1e-6 and size[2] <= height - top - s.bottom - footer + 1e-6)
-        if not sizes:
-            raise ValueError(f"{asset.title} supera l’area disponibile. Controlla formato, margini e rotazione.")
-        variants.extend((asset, sizes) for _ in range(asset.copies))
+        outside = not sizes
+        if outside:
+            if not s.automatic_height:
+                raise ValueError(f"{asset.title} supera l’area disponibile. Controlla formato, margini e rotazione.")
+            sizes = choices[:1]
+        variants.extend((asset, sizes, outside) for _ in range(asset.copies))
     if not s.insertion_order:
         variants.sort(key=lambda a: a[1][0][2], reverse=True)
 
@@ -259,7 +264,9 @@ def _impose(assets, s):
             transpose_subjects(sheet)
         sheets.append(sheet)
 
-    for asset, sizes in variants:
+    for asset, sizes, outside in variants:
+        if outside and row:
+            close_row()
         if not row:
             plan = sizes[0]
         else:
@@ -278,9 +285,11 @@ def _impose(assets, s):
         if y + max(row_h, h) + s.bottom + footer > height + 1e-6:
             finish()
             sheet, y = Sheet(s.width), top
-        row.append(Frame(asset, x, y, w, h, rotation))
+        row.append(Frame(asset, x, y, w, h, rotation, outside))
         x += w + gap_x
         row_h = max(row_h, h)
+        if outside:
+            close_row()
     if row:
         close_row()
     finish()
@@ -293,13 +302,13 @@ def transpose_subjects(sheet):
                    key=lambda pos: (pos[1], pos[0]))
     sources = {}
     for f in sheet.frames:
-        key = (round(f.w, 3), round(f.h, 3))
+        key = (round(f.w, 3), round(f.h, 3), f.outside)
         sources.setdefault(key, []).append(f)
     for entries in sources.values():
         entries.reverse()
     for r, c in slots:
         f = sheet.rows[r][c]
-        key = (round(f.w, 3), round(f.h, 3))
+        key = (round(f.w, 3), round(f.h, 3), f.outside)
         subject = sources[key].pop()
         sheet.rows[r][c] = replace(f, asset=subject.asset, rotation=subject.rotation)
 
@@ -307,6 +316,10 @@ def transpose_subjects(sheet):
 def marks_for(sheet, s):
     if s.marks == "Nessuna":
         return [], []
+    rows = [row for row in sheet.rows if not row[0].outside]
+    if not rows:
+        return [], []
+    frames = [frame for row in rows for frame in row]
     left, right = s.left, sheet.width
     contour = s.marks == "Fotoba + CutContour"
     if s.duplex:
@@ -321,7 +334,7 @@ def marks_for(sheet, s):
 
     if s.marks == "Crocini":
         length = s.mark_size
-        for f in sheet.frames:
+        for f in frames:
             x, y, w, h = content_rect(f, s) if s.mark_to_image and s.fit == "Adatta" else (f.x, f.y, f.w, f.h)
             for xx, dx in ((x, -1), (x + w, 1)):
                 for yy, dy in ((y, -1), (y + h, 1)):
@@ -330,7 +343,7 @@ def marks_for(sheet, s):
         return result, barcodes
 
     if s.marks == "Gera":
-        for f in sheet.frames:
+        for f in frames:
             x, y, w, h = f.x, f.y, f.w, f.h
             length = min(s.mark_size, s.gap_y)
             add(x - length, y - s.gap_y, length, s.gap_y)
@@ -345,17 +358,17 @@ def marks_for(sheet, s):
         add(left, y + 4, right - left, 2)
         add(left, y + 8, right - left, 2)
 
-    signatures = [xla_cut_positions(row) for row in sheet.rows]
-    y_front = [row[0].y - 13 for row in sheet.rows]
+    signatures = [xla_cut_positions(row) for row in rows]
+    y_front = [row[0].y - 13 for row in rows]
     previous = None
     changed_in_run = False
-    for row in sheet.rows:
+    for row in rows:
         if not contour:
             band(row[0].y - 14)
-    end = max(f.y + f.h for f in sheet.frames) + label_space(s)
+    end = max(f.y + f.h for f in frames) + label_space(s)
     if not s.omit_last:
         band(end)
-    for i, row in enumerate(sheet.rows):
+    for i, row in enumerate(rows):
         first, last = row[0], row[-1]
         rail = first.x - 5
         if i == 0:
@@ -363,7 +376,7 @@ def marks_for(sheet, s):
             add(rail, 0, 4, sheet.height)
         if contour:
             add(rail - .7, first.y, 5.4, first.h, "contour")
-            if i == len(sheet.rows) - 1 and not s.omit_last:
+            if i == len(rows) - 1 and not s.omit_last:
                 for frame in row:
                     add(frame.x, frame.y + frame.h, frame.w, 14, "contour")
             continue
@@ -384,8 +397,8 @@ def marks_for(sheet, s):
     if s.duplex and not contour:
         rail2 = sheet.width - s.left - 4
         add(rail2, 0, 4, sheet.height)
-        first_rail = sheet.rows[0][0].x - 5
-        far_edge = max(f.x + f.w for f in sheet.frames) + 5
+        first_rail = rows[0][0].x - 5
+        far_edge = max(f.x + f.w for f in frames) + 5
         extent = round((far_edge - first_rail) * 10)
         back_signatures = []
         for signature in signatures:
@@ -394,11 +407,11 @@ def marks_for(sheet, s):
                 cuts = (300, *cuts)
             back_signatures.append(cuts)
         previous_back = None
-        for i in range(len(sheet.rows) - 1, -1, -1):
-            row = sheet.rows[i]
-            next_band = y_front[i + 1] if i + 1 < len(sheet.rows) else end
+        for i in range(len(rows) - 1, -1, -1):
+            row = rows[i]
+            next_band = y_front[i + 1] if i + 1 < len(rows) else end
             cuts = back_signatures[i]
-            if cuts != previous_back and (i + 1 < len(sheet.rows) or not s.omit_last):
+            if cuts != previous_back and (i + 1 < len(rows) or not s.omit_last):
                 index = far_edge - 36 - XLA_BARCODE_WIDTH
                 barcodes.append(Barcode(index, next_band, cuts, 180))
             hold = i > 0 and back_signatures[i - 1] == cuts
@@ -412,6 +425,8 @@ def marks_for(sheet, s):
 def notes_for(sheet, s, barcodes):
     if s.label:
         for f in sheet.frames:
+            if f.outside:
+                continue
             y = f.y + f.h if s.label_outside else max(f.y, f.y + f.h - s.label_height)
             yield (f.asset.title, f.x + 1, y, max(0, f.w - 2), s.label_height)
     if s.print_positions:
@@ -426,6 +441,8 @@ def index_for(sheet, s):
     if not (s.index_band or s.index_side):
         return
     for row in sheet.rows:
+        if row[0].outside:
+            continue
         items = list(dict.fromkeys(frame.asset for frame in row))
         first, last = row[0], row[-1]
         if s.index_band and s.marks in ("Fotoba", "Fotoba + CutContour"):

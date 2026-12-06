@@ -362,6 +362,12 @@ def temporary_next_to(path):
 def write_pdf(path, sheets, s):
     if not sheets:
         raise ValueError("Il montaggio è vuoto.")
+    outside = list(dict.fromkeys(frame.asset.title for sheet in sheets for frame in sheet.frames if frame.outside))
+    if outside:
+        names = ", ".join(outside[:4])
+        if len(outside) > 4:
+            names += f" e altri {len(outside) - 4}"
+        raise ValueError(f"Correggi i soggetti fuori larghezza prima di esportare: {names}.")
     with ExitStack() as stack:
         pdf = stack.enter_context(Pdf.new())
         pdf.docinfo["/Creator"] = "CutManager"

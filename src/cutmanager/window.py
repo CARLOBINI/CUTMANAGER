@@ -11,7 +11,7 @@ from time import monotonic
 
 from PIL.ImageQt import ImageQt
 from PySide6.QtCore import QMarginsF, QRectF, QSettings, QSignalBlocker, Qt, QTimer, Signal
-from PySide6.QtGui import QAction, QBrush, QColor, QFont, QIcon, QKeySequence, QPainter, QPen, QPixmap, QTransform, QUndoCommand, QUndoStack
+from PySide6.QtGui import QAction, QBrush, QColor, QFont, QIcon, QImage, QKeySequence, QPainter, QPen, QPixmap, QTransform, QUndoCommand, QUndoStack
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox,
     QFileDialog, QFormLayout, QFrame, QGraphicsScene, QGraphicsView,
@@ -604,21 +604,33 @@ class Window(QMainWindow):
             return
         s = self.shown_settings
         sheet = self.sheets[0]
+        frames = sheet.frames
+        outside_count = sum(frame.outside for frame in frames)
         rect = QRectF(0, 0, sheet.width, sheet.height)
         none = QPen(Qt.PenStyle.NoPen)
         scene.addRect(rect, none, QBrush(Qt.GlobalColor.white))
-        self.view.set_sheet(rect.marginsAdded(QMarginsF(9, 9, 9, 9)), s.reverse)
+        extent = max(sheet.width, max(frame.x + frame.w for frame in frames))
+        view_rect = QRectF(0, 0, extent, sheet.height)
+        self.view.set_sheet(view_rect.marginsAdded(QMarginsF(9, 9, 9, 9)), s.reverse)
         selected = {self.assets[i] for i in self.selection() if i < len(self.assets)}
         rotated = {}
-        for frame in sheet.frames:
+        for frame in frames:
             key = (frame.asset.path, frame.asset.page, s.normalize_pdf)
-            clip = scene.addRect(frame.x, frame.y, frame.w, frame.h, none, QBrush(QColor("#ededed")))
+            fill = "#d9d9d9" if frame.outside else "#ededed"
+            clip = scene.addRect(frame.x, frame.y, frame.w, frame.h, none, QBrush(QColor(fill)))
             clip.setFlag(clip.GraphicsItemFlag.ItemClipsChildrenToShape)
             pix = self.cache.get(key)
             if pix is not None and not pix.isNull():
-                rotation_key = (key, frame.rotation)
+                rotation_key = (key, frame.rotation, frame.outside)
                 if rotation_key not in rotated:
-                    rotated[rotation_key] = pix.transformed(QTransform().rotate(frame.rotation)) if frame.rotation else pix
+                    display = pix.transformed(QTransform().rotate(frame.rotation)) if frame.rotation else pix
+                    if frame.outside:
+                        color = display.toImage()
+                        gray = color.convertToFormat(QImage.Format.Format_Grayscale8)
+                        if color.hasAlphaChannel():
+                            gray.setAlphaChannel(color.convertToFormat(QImage.Format.Format_Alpha8))
+                        display = QPixmap.fromImage(gray)
+                    rotated[rotation_key] = display
                 display = rotated[rotation_key]
                 for rect, area, flip_x, flip_y in image_tiles(frame, s):
                     x, y, w, h = rect
@@ -632,10 +644,18 @@ class Window(QMainWindow):
                     sx = (-w if flip_x else w) / display.width()
                     sy = (-h if flip_y else h) / display.height()
                     item.setTransform(QTransform.fromScale(sx, sy))
-            if frame.asset in selected or s.border:
+                    if frame.outside:
+                        item.setOpacity(.63)
+            if frame.outside:
+                self.draw_outside_warning(scene, frame, s.reverse)
+            elif frame.asset in selected or s.border:
                 pen = QPen(QColor("#00d920" if frame.asset in selected else s.border_color))
                 pen.setWidthF(0 if frame.asset in selected else 2 * s.border)
                 scene.addRect(frame.x, frame.y, frame.w, frame.h, pen)
+        if outside_count:
+            pen = QPen(QColor("#737373"), 1, Qt.PenStyle.DashLine)
+            pen.setCosmetic(True)
+            scene.addLine(sheet.width, 0, sheet.width, sheet.height, pen).setZValue(1)
         marks, barcodes = marks_for(sheet, s)
         for mark in marks:
             if mark.color == "contour":
@@ -683,7 +703,34 @@ class Window(QMainWindow):
                 xla_status += " · " + tr("%1 non disponibili", errors)
             if any(row[0].h < XLA_CONTROL_OFFSET for row in sheet.rows):
                 xla_status += " · " + tr("Righe corte: dentini parziali")
-        self.sheet_info.setText(tr("%1 × %2 mm · %3 righe · %4 copie", f"{sheet.width:g}", f"{sheet.height:g}", len(sheet.rows), len(sheet.frames)) + xla_status)
+        warning = " · " + tr("Fuori area: %1", outside_count) if outside_count else ""
+        self.sheet_info.setText(tr("%1 × %2 mm · %3 righe · %4 copie", f"{sheet.width:g}", f"{sheet.height:g}", len(sheet.rows), len(frames)) + warning + xla_status)
+
+    @staticmethod
+    def draw_outside_warning(scene, frame, reverse):
+        color = QColor("#c51c28")
+        pen = QPen(color, 3)
+        pen.setCosmetic(True)
+        border = scene.addRect(frame.x, frame.y, frame.w, frame.h, pen)
+        border.setZValue(2)
+        font = QFont()
+        font.setBold(True)
+        font.setPointSize(16)
+        text = scene.addSimpleText(tr("Fuori area"), font)
+        text.setBrush(QBrush(color))
+        text.setZValue(4)
+        bounds = text.boundingRect()
+        center_x, center_y = frame.x + frame.w / 2, frame.y + frame.h / 2
+        scale = min(frame.w * .58 / bounds.width(), frame.h * .19 / bounds.height())
+        width, height = bounds.width() * scale, bounds.height() * scale
+        text.setScale(scale)
+        text.setPos(center_x - width / 2, center_y - height / 2)
+        if reverse:
+            text.setTransformOriginPoint(bounds.center())
+            text.setRotation(180)
+        background = scene.addRect(center_x - width * .58, center_y - height * .63, width * 1.16, height * 1.26,
+                                   QPen(Qt.PenStyle.NoPen), QBrush(QColor(255, 255, 255, 230)))
+        background.setZValue(3)
 
     def load_xla_preview(self):
         if not self.sheets or self.barcode_busy or not xla_enabled(self.shown_settings):
