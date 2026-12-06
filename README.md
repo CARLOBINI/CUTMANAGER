@@ -50,6 +50,15 @@ White Gap in mm. Il tavolo e l’export usano un foglio continuo con altezza cal
 - **Hot Folder**: configurazione delle cartelle, sottocartelle, avvio automatico,
   anteprima, Run now ed eventuale esportazione a gruppi per quantità o inattività.
 
+Il tavolo permette di trascinare una copia con il tasto sinistro. L’anteprima
+ricalcola le righe nella posizione proposta. Il tasto destro ruota il soggetto
+mentre il sinistro rimane premuto. Al rilascio viene applicato l’ordine manuale
+e l’intero spostamento si può annullare con Ctrl+Z.
+
+CutManager conserva le geometrie della finestra, le separazioni tra i pannelli,
+l’ordine e la larghezza delle colonne della lista, le impostazioni del
+montaggio, lo zoom e le ultime cartelle usate.
+
 Tiling, Mosaic, Manage Image e il collegamento al RIP restano fuori da questa fase.
 
 ## Lingue e assistente DevStudio

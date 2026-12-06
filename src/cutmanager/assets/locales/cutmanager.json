@@ -1438,5 +1438,35 @@
     "pt": "Fora da área: %1",
     "zh_CN": "超出区域：%1",
     "ja": "範囲外：%1"
+  },
+  "Sposta l’immagine · tasto destro per ruotare · Esc per annullare": {
+    "it": "Sposta l’immagine · tasto destro per ruotare · Esc per annullare",
+    "en": "Move the image · right-click to rotate · Esc to cancel",
+    "es": "Mueve la imagen · clic derecho para girar · Esc para cancelar",
+    "de": "Bild verschieben · Rechtsklick zum Drehen · Esc zum Abbrechen",
+    "fr": "Déplacer l’image · clic droit pour pivoter · Échap pour annuler",
+    "pt": "Mover a imagem · botão direito para rodar · Esc para cancelar",
+    "zh_CN": "移动图像 · 右键旋转 · Esc 取消",
+    "ja": "画像を移動 · 右クリックで回転 · Esc で取り消し"
+  },
+  "Spostamento annullato.": {
+    "it": "Spostamento annullato.",
+    "en": "Move cancelled.",
+    "es": "Movimiento cancelado.",
+    "de": "Verschieben abgebrochen.",
+    "fr": "Déplacement annulé.",
+    "pt": "Movimento cancelado.",
+    "zh_CN": "已取消移动。",
+    "ja": "移動を取り消しました。"
+  },
+  "Simulazione · %1 righe · %2 cm": {
+    "it": "Simulazione · %1 righe · %2 cm",
+    "en": "Preview · %1 rows · %2 cm",
+    "es": "Simulación · %1 filas · %2 cm",
+    "de": "Vorschau · %1 Reihen · %2 cm",
+    "fr": "Simulation · %1 rangées · %2 cm",
+    "pt": "Simulação · %1 linhas · %2 cm",
+    "zh_CN": "模拟 · %1 行 · %2 厘米",
+    "ja": "シミュレーション · %1 行 · %2 cm"
   }
 }

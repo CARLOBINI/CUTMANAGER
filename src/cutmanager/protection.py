@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
 
 from .i18n import tr
 from .licensing import MAX_SIZE, LicenseError, LicenseProvider
+from .ui_state import remember_dialog
 
 
 CARD_STYLE = """
@@ -89,6 +90,7 @@ class ProtectionDialog(QDialog):
         self.busy = False
         self.setWindowTitle("CutManager · Licenza")
         self.resize(740, 700)
+        remember_dialog(self, owner.prefs, "license")
         layout = QVBoxLayout(self)
         banner = QLabel()
         banner.setPixmap(QPixmap(str(splash)).scaled(600, 180, Qt.AspectRatioMode.KeepAspectRatio,

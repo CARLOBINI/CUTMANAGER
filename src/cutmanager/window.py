@@ -4,13 +4,13 @@ from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, replace
 import json
-from math import ceil, log2
+from math import ceil, isfinite, log2
 from pathlib import Path
 import sys
 from time import monotonic
 
 from PIL.ImageQt import ImageQt
-from PySide6.QtCore import QMarginsF, QRectF, QSettings, QSignalBlocker, Qt, QTimer, Signal
+from PySide6.QtCore import QMarginsF, QPointF, QRectF, QSettings, QSignalBlocker, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QBrush, QColor, QFont, QIcon, QImage, QKeySequence, QPainter, QPen, QPixmap, QTransform, QUndoCommand, QUndoStack
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox,
@@ -32,6 +32,8 @@ from .assistant import Assistant
 from .licensing import LicenseProvider
 from .protection import ProtectionDialog
 from .toolbar import XojoToolbar
+from .table_drag import SheetDrag
+from .ui_state import remember_dialog
 
 ASSETS = Path(__file__).with_name("assets")
 STYLE = """
@@ -48,8 +50,11 @@ class Preview(QGraphicsView):
     zoom_changed = Signal()
     min_zoom = -200
 
-    def __init__(self):
+    def __init__(self, owner):
         super().__init__()
+        self.owner = owner
+        self.press_point = None
+        self.moving_image = False
         self.setScene(QGraphicsScene(self))
         self.setBackgroundBrush(QColor("#bcbcbc"))
         self.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignHCenter)
@@ -124,6 +129,61 @@ class Preview(QGraphicsView):
         else:
             super().wheelEvent(event)
 
+    def mousePressEvent(self, event):
+        point = event.position().toPoint()
+        if event.button() == Qt.MouseButton.LeftButton:
+            if self.owner.begin_table_drag(self.mapToScene(point)):
+                self.press_point = point
+                self.setFocus()
+                event.accept()
+                return
+        elif event.button() == Qt.MouseButton.RightButton and self.press_point is not None:
+            self.moving_image = True
+            self.owner.rotate_table_drag(self.mapToScene(point))
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):
+        if self.press_point is None:
+            super().mouseMoveEvent(event)
+            return
+        point = event.position().toPoint()
+        if self.moving_image or (point - self.press_point).manhattanLength() >= QApplication.startDragDistance():
+            self.moving_image = True
+            self.viewport().setCursor(Qt.CursorShape.ClosedHandCursor)
+            scroll = self.verticalScrollBar()
+            if point.y() < 24:
+                scroll.setValue(scroll.value() - 18)
+            elif point.y() > self.viewport().height() - 24:
+                scroll.setValue(scroll.value() + 18)
+            self.owner.move_table_drag(self.mapToScene(point))
+        event.accept()
+
+    def mouseReleaseEvent(self, event):
+        if self.press_point is None:
+            super().mouseReleaseEvent(event)
+            return
+        if event.button() == Qt.MouseButton.LeftButton:
+            point = event.position().toPoint()
+            if self.moving_image and self.viewport().rect().contains(point):
+                self.owner.drop_table_drag(self.mapToScene(point))
+            else:
+                self.owner.cancel_table_drag()
+        event.accept()
+
+    def keyPressEvent(self, event):
+        if event.key() == Qt.Key.Key_Escape and self.press_point is not None:
+            self.owner.cancel_table_drag()
+            event.accept()
+            return
+        super().keyPressEvent(event)
+
+    def clear_drag_pointer(self):
+        self.press_point = None
+        self.moving_image = False
+        self.viewport().unsetCursor()
+
 
 class JobEdit(QUndoCommand):
     def __init__(self, window, before, after):
@@ -171,6 +231,13 @@ class Window(QMainWindow):
         self.hot_seen = {}
         self.hot_done = set()
         self.revision = 0
+        self.shown_revision = -1
+        self.table_drag = None
+        self.drag_preview = None
+        self.drag_signature = None
+        self.drag_point = None
+        self.drag_timer = QTimer(self, singleShot=True, interval=32)
+        self.drag_timer.timeout.connect(self.simulate_table_drag)
         self.debounce = QTimer(self, singleShot=True, interval=200)
         self.debounce.timeout.connect(self.rebuild)
         self.poll = QTimer(self, interval=70)
@@ -190,7 +257,7 @@ class Window(QMainWindow):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
         layout.addWidget(self.toolbar())
-        splitter = QSplitter()
+        splitter = self.splitter = QSplitter()
         layout.addWidget(splitter, 1)
         self.sidebar = Sidebar(self.prefs)
         self.sidebar.changed.connect(self.changed)
@@ -221,14 +288,78 @@ class Window(QMainWindow):
         except (TypeError, ValueError, KeyError):
             self.sidebar.apply(Settings())
         self.edit_state = self.job_state()
+        self.pending_camera = self.prefs.value("workspace/camera")
+        self.pending_table_scroll = self.prefs.value("workspace/listScroll")
+        self.restore_workspace()
         if self.sidebar.hot_start.isChecked() and self.hot_folder:
             self.sidebar.hot_enabled.setChecked(True)
+
+    def restore_workspace(self):
+        for key, restore in (
+            ("mainGeometry", self.restoreGeometry),
+            ("mainState", self.restoreState),
+            ("splitter", self.splitter.restoreState),
+            ("listHeader", self.table.horizontalHeader().restoreState),
+        ):
+            data = self.prefs.value("workspace/" + key)
+            if data:
+                restore(data)
+
+    def save_workspace(self):
+        for key, value in (
+            ("mainGeometry", self.saveGeometry()),
+            ("mainState", self.saveState()),
+            ("splitter", self.splitter.saveState()),
+            ("splitterSizes", self.splitter.sizes()),
+            ("listHeader", self.table.horizontalHeader().saveState()),
+            ("sidebarScroll", self.sidebar.verticalScrollBar().value()),
+            ("listScroll", self.pending_table_scroll if self.pending_table_scroll is not None
+             else [self.table.horizontalScrollBar().value(), self.table.verticalScrollBar().value()]),
+        ):
+            self.prefs.setValue("workspace/" + key, value)
+        rect = self.view.sheet_rect
+        if not rect.isEmpty():
+            center = self.view.mapToScene(self.view.viewport().rect().center())
+            self.prefs.setValue("workspace/camera", [
+                self.view.zoom, (center.x() - rect.left()) / rect.width(),
+                (center.y() - rect.top()) / rect.height(),
+            ])
+        self.prefs.setValue("output", self.output_dir.text())
+        if self.assistant.chat is not None:
+            self.prefs.setValue("assistant/chatGeometry", self.assistant.chat.saveGeometry())
+        self.prefs.sync()
+
+    def restore_camera(self):
+        saved = self.pending_camera
+        if not saved or self.view.sheet_rect.isEmpty():
+            return
+        self.pending_camera = None
+        try:
+            zoom, x, y = map(float, saved)
+            if not all(map(isfinite, (zoom, x, y))):
+                return
+            self.view.set_zoom(int(zoom))
+            if self.view.zoom:
+                rect = self.view.sheet_rect
+                self.view.centerOn(QPointF(rect.left() + x * rect.width(), rect.top() + y * rect.height()))
+        except (ValueError, TypeError, OverflowError):
+            return
+
+    def restore_visible_workspace(self):
+        self.fit_sidebar_language()
+        try:
+            sizes = list(map(int, self.prefs.value("workspace/splitterSizes", [])))
+            if len(sizes) == self.splitter.count():
+                self.splitter.setSizes(sizes)
+        except (ValueError, TypeError):
+            pass
+        self.sidebar.verticalScrollBar().setValue(self.prefs.value("workspace/sidebarScroll", 0, type=int))
 
     def showEvent(self, event):
         super().showEvent(event)
         if not getattr(self, "assistant_launched", False):
             self.assistant_launched = True
-            QTimer.singleShot(0, self.fit_sidebar_language)
+            QTimer.singleShot(0, self.restore_visible_workspace)
             QTimer.singleShot(350, self.assistant.launch)
 
     def check_license(self, ready, failed):
@@ -346,7 +477,7 @@ class Window(QMainWindow):
         widget = QWidget()
         layout = QVBoxLayout(widget)
         layout.setContentsMargins(4, 4, 4, 4)
-        self.view = Preview()
+        self.view = Preview(self)
         self.view.setObjectName("guide_preview")
         layout.addWidget(self.view, 1)
         bar = QHBoxLayout()
@@ -408,6 +539,7 @@ class Window(QMainWindow):
         for n in range(1, 5):
             self.table.setColumnWidth(n, 54)
         self.table.verticalHeader().setVisible(False)
+        self.table.horizontalHeader().setSectionsMovable(True)
         self.table.itemChanged.connect(self.edit_row)
         self.table.itemSelectionChanged.connect(self.paint_sheet)
         column.addWidget(self.table, 1)
@@ -423,8 +555,10 @@ class Window(QMainWindow):
         return widget
 
     def choose_files(self):
-        paths, _ = QFileDialog.getOpenFileNames(self, tr("Apri sorgenti"), "", SOURCE_FILTERS)
+        paths, _ = QFileDialog.getOpenFileNames(
+            self, tr("Apri sorgenti"), self.prefs.value("dialogs/openFolder", ""), SOURCE_FILTERS)
         if paths:
+            self.prefs.setValue("dialogs/openFolder", str(Path(paths[0]).parent))
             self.import_files(paths)
 
     def import_files(self, paths):
@@ -468,6 +602,7 @@ class Window(QMainWindow):
                 paths.append(str(path))
         if paths:
             event.acceptProposedAction()
+            self.prefs.setValue("dialogs/openFolder", str(Path(paths[0]).parent))
             self.import_files(paths)
 
     def fill_table(self, current=-1):
@@ -484,7 +619,19 @@ class Window(QMainWindow):
         if 0 <= current < len(self.assets):
             self.table.selectRow(current)
         self.table.blockSignals(False)
+        if self.assets and self.pending_table_scroll is not None:
+            QTimer.singleShot(0, self.restore_list_scroll)
         self.total_info.setText(tr("%1 soggetti · %2 copie", len(self.assets), sum(a.copies for a in self.assets)))
+
+    def restore_list_scroll(self):
+        saved = self.pending_table_scroll
+        self.pending_table_scroll = None
+        try:
+            horizontal, vertical = map(int, saved)
+        except (ValueError, TypeError):
+            return
+        self.table.horizontalScrollBar().setValue(horizontal)
+        self.table.verticalScrollBar().setValue(vertical)
 
     def edit_row(self, item):
         index, col = item.row(), item.column()
@@ -537,6 +684,81 @@ class Window(QMainWindow):
             self.fill_table(target)
             self.changed()
 
+    def begin_table_drag(self, point):
+        if not self.sheets or self.shown_revision != self.revision:
+            return False
+        sheet = self.sheets[0]
+        source = next((frame for frame in sheet.frames
+                       if QRectF(frame.x, frame.y, frame.w, frame.h).contains(point)), None)
+        if source is None or not 0 <= source.source_index < len(self.assets):
+            return False
+        self.table.selectRow(source.source_index)
+        self.table_drag = SheetDrag(sheet, source)
+        return True
+
+    def move_table_drag(self, point):
+        if self.table_drag is not None:
+            self.drag_point = point
+            if not self.drag_timer.isActive():
+                self.drag_timer.start()
+
+    def rotate_table_drag(self, point):
+        if self.table_drag is not None:
+            self.table_drag.turn()
+            self.move_table_drag(point)
+
+    def simulate_table_drag(self):
+        drag = self.table_drag
+        if drag is None or self.drag_point is None:
+            return
+        slot = drag.slot(self.drag_point.x(), self.drag_point.y())
+        signature = (slot, drag.rotation, drag.rotated)
+        if signature == self.drag_signature:
+            return
+        self.drag_signature = signature
+        if slot == drag.original and not drag.rotated:
+            self.drag_preview = None
+        else:
+            assets, selected = drag.assets_for(slot)
+            settings = replace(self.shown_settings, insertion_order=True, column_first=False)
+            try:
+                sheets = impose(assets, settings)
+            except ValueError as exc:
+                self.drag_preview = None
+                self.statusBar().showMessage(tr(str(exc)))
+            else:
+                self.drag_preview = (assets, selected, sheets, settings)
+                self.statusBar().showMessage(tr("Sposta l’immagine · tasto destro per ruotare · Esc per annullare"))
+        self.paint_sheet()
+
+    def reset_table_drag(self):
+        self.drag_timer.stop()
+        self.table_drag = self.drag_preview = self.drag_point = self.drag_signature = None
+        self.view.clear_drag_pointer()
+
+    def cancel_table_drag(self):
+        if self.table_drag is not None:
+            redraw = self.drag_preview is not None
+            self.reset_table_drag()
+            if redraw:
+                self.paint_sheet()
+                self.statusBar().showMessage(tr("Spostamento annullato."), 4500)
+
+    def drop_table_drag(self, point):
+        self.drag_point = point
+        self.simulate_table_drag()
+        preview = self.drag_preview
+        self.reset_table_drag()
+        if preview is None:
+            return
+        assets, selected, sheets, settings = preview
+        self.assets = assets
+        self.sidebar.apply(settings)
+        self.fill_table(selected[0])
+        self.changed()
+        self.debounce.stop()
+        self.show_plan(self.revision, sheets, settings)
+
     def job_state(self):
         return tuple(self.assets), self.settings()
 
@@ -559,6 +781,7 @@ class Window(QMainWindow):
         self.schedule_rebuild()
 
     def schedule_rebuild(self):
+        self.cancel_table_drag()
         self.revision += 1
         self.debounce.start()
 
@@ -586,10 +809,12 @@ class Window(QMainWindow):
     def show_plan(self, version, sheets, settings):
         if version != self.revision:
             return
+        self.shown_revision = version
         self.sheets, self.shown_settings = sheets, settings
         self.assistant.record_activity({"azione": "impaginazione", "foglio": bool(sheets)})
         self.sidebar.shown_height(sheets[0].height if sheets else 0)
         self.paint_sheet()
+        self.restore_camera()
         if not self.monitor.isActive() or self.sidebar.hot_preview.isChecked():
             self.load_previews()
             self.load_xla_preview()
@@ -602,8 +827,14 @@ class Window(QMainWindow):
             self.sheet_info.setText(tr("Nessun foglio"))
             self.view.set_sheet(QRectF())
             return
-        s = self.shown_settings
-        sheet = self.sheets[0]
+        preview = self.drag_preview
+        selected_copy = None
+        if preview is not None:
+            _, selected_copy, sheets, s = preview
+            sheet = sheets[0]
+        else:
+            s = self.shown_settings
+            sheet = self.sheets[0]
         frames = sheet.frames
         outside_count = sum(frame.outside for frame in frames)
         rect = QRectF(0, 0, sheet.width, sheet.height)
@@ -611,8 +842,16 @@ class Window(QMainWindow):
         scene.addRect(rect, none, QBrush(Qt.GlobalColor.white))
         extent = max(sheet.width, max(frame.x + frame.w for frame in frames))
         view_rect = QRectF(0, 0, extent, sheet.height)
-        self.view.set_sheet(view_rect.marginsAdded(QMarginsF(9, 9, 9, 9)), s.reverse)
-        selected = {self.assets[i] for i in self.selection() if i < len(self.assets)}
+        view_rect = view_rect.marginsAdded(QMarginsF(9, 9, 9, 9))
+        if preview is None:
+            self.view.set_sheet(view_rect, s.reverse)
+            if self.view.sceneRect() != view_rect:
+                self.view.setSceneRect(view_rect)
+        else:
+            center = self.view.mapToScene(self.view.viewport().rect().center())
+            self.view.setSceneRect(self.view.sheet_rect.united(view_rect))
+            self.view.centerOn(center)
+        selected = set(self.selection())
         rotated = {}
         for frame in frames:
             key = (frame.asset.path, frame.asset.page, s.normalize_pdf)
@@ -648,14 +887,21 @@ class Window(QMainWindow):
                         item.setOpacity(.63)
             if frame.outside:
                 self.draw_outside_warning(scene, frame, s.reverse)
-            elif frame.asset in selected or s.border:
-                pen = QPen(QColor("#00d920" if frame.asset in selected else s.border_color))
-                pen.setWidthF(0 if frame.asset in selected else 2 * s.border)
+            elif preview is None and (frame.source_index in selected or s.border):
+                pen = QPen(QColor("#00d920" if frame.source_index in selected else s.border_color))
+                pen.setWidthF(0 if frame.source_index in selected else 2 * s.border)
                 scene.addRect(frame.x, frame.y, frame.w, frame.h, pen)
+            if selected_copy == (frame.source_index, frame.copy_index):
+                pen = QPen(QColor("#1887e0"), 3)
+                pen.setCosmetic(True)
+                scene.addRect(frame.x, frame.y, frame.w, frame.h, pen).setZValue(5)
         if outside_count:
             pen = QPen(QColor("#737373"), 1, Qt.PenStyle.DashLine)
             pen.setCosmetic(True)
             scene.addLine(sheet.width, 0, sheet.width, sheet.height, pen).setZValue(1)
+        if preview is not None:
+            self.sheet_info.setText(tr("Simulazione · %1 righe · %2 cm", len(sheet.rows), f"{sheet.height / 10:.2f}"))
+            return
         marks, barcodes = marks_for(sheet, s)
         for mark in marks:
             if mark.color == "contour":
@@ -851,7 +1097,8 @@ class Window(QMainWindow):
         self.statusBar().showMessage(tr("Salvato") + " " + ", ".join(p.name for p in paths), 12000)
 
     def save_project(self):
-        path, _ = QFileDialog.getSaveFileName(self, tr("Salva lavoro"), self.project_path or "", "Lavoro CutManager (*.cutmanager)")
+        path, _ = QFileDialog.getSaveFileName(self, tr("Salva lavoro"), self.project_path or self.prefs.value("dialogs/projectFolder", ""),
+                                              "Lavoro CutManager (*.cutmanager)")
         if not path:
             return
         if not path.lower().endswith(".cutmanager"):
@@ -861,12 +1108,14 @@ class Window(QMainWindow):
                    "settings": asdict(self.settings()), "destination": self.output_dir.text()}
             Path(path).write_text(json.dumps(doc, ensure_ascii=False, indent=2), encoding="utf-8")
             self.project_path = path
+            self.prefs.setValue("dialogs/projectFolder", str(Path(path).parent))
             self.statusBar().showMessage(f"Lavoro salvato: {path}", 7000)
         except (OSError, ValueError) as exc:
             QMessageBox.warning(self, "Salvataggio lavoro", str(exc))
 
     def open_project(self):
-        path, _ = QFileDialog.getOpenFileName(self, tr("Apri lavoro"), "", "Lavoro CutManager (*.cutmanager)")
+        path, _ = QFileDialog.getOpenFileName(self, tr("Apri lavoro"), self.prefs.value("dialogs/projectFolder", ""),
+                                             "Lavoro CutManager (*.cutmanager)")
         if not path:
             return
         if self.assets and QMessageBox.question(self, "Apri lavoro", "Sostituire il lavoro corrente?") != QMessageBox.StandardButton.Yes:
@@ -885,6 +1134,7 @@ class Window(QMainWindow):
             self.output_dir.setText(doc.get("destination", ""))
             self.sidebar.apply(s)
             self.project_path = path
+            self.prefs.setValue("dialogs/projectFolder", str(Path(path).parent))
             self.project_generation += 1
             self.fill_table()
             self.edit_history.clear()
@@ -910,6 +1160,7 @@ class Window(QMainWindow):
     def configure_hot_folder(self):
         dialog = QDialog(self)
         dialog.setWindowTitle("Hot Folder Settings")
+        remember_dialog(dialog, self.prefs, "hotFolder")
         form = QFormLayout(dialog)
         input_path = QLineEdit(self.hot_folder)
         output_path = QLineEdit(self.output_dir.text())
@@ -1149,6 +1400,8 @@ class Window(QMainWindow):
             self.prefs.setValue("xlaSettingsV1", True)
         except ValueError:
             pass
+        self.cancel_table_drag()
+        self.save_workspace()
         self.assistant.cancel()
         self.assistant.guide.close()
         self.assistant.guide.robot.hide()

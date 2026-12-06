@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
 )
 
 from .layout import Settings, formats_from_text
+from .ui_state import remember_dialog
 
 ASSETS = Path(__file__).with_name("assets")
 CM_FIELDS = {"width", "minimum_height", "top", "bottom", "left", "right",
@@ -537,6 +538,7 @@ class Sidebar(QScrollArea):
     def edit_options(self, title, labels):
         dialog = QDialog(self)
         dialog.setWindowTitle(title)
+        remember_dialog(dialog, self.prefs, title)
         form = QFormLayout(dialog)
         widgets = {}
         for key, label in labels:

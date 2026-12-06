@@ -13,6 +13,7 @@ class Asset:
     height: float
     copies: int = 1
     rotation: int = 0
+    rotation_locked: bool = False
 
     @property
     def title(self):
@@ -90,6 +91,8 @@ class Frame:
     h: float
     rotation: int
     outside: bool = False
+    source_index: int = -1
+    copy_index: int = 0
 
 
 @dataclass
@@ -168,7 +171,7 @@ def formats_from_text(text):
 
 def candidates(asset, settings):
     rotations = [asset.rotation % 360]
-    if not settings.keep_orientation:
+    if not settings.keep_orientation and not asset.rotation_locked:
         rotations.append((asset.rotation + 90) % 360)
     for rotation in rotations:
         w, h = (asset.height, asset.width) if rotation % 180 else (asset.width, asset.height)
@@ -232,7 +235,7 @@ def _impose(assets, s):
     if width <= 0 or height <= top + s.bottom + footer or s.width > 10000:
         raise ValueError("L'area di lavoro è insufficiente dopo margini e marche.")
     variants = []
-    for asset in assets:
+    for source_index, asset in enumerate(assets):
         choices = tuple(candidates(asset, s))
         sizes = tuple(size for size in choices
                       if size[1] <= width + 1e-6 and size[2] <= height - top - s.bottom - footer + 1e-6)
@@ -241,7 +244,7 @@ def _impose(assets, s):
             if not s.automatic_height:
                 raise ValueError(f"{asset.title} supera l’area disponibile. Controlla formato, margini e rotazione.")
             sizes = choices[:1]
-        variants.extend((asset, sizes, outside) for _ in range(asset.copies))
+        variants.extend((asset, sizes, outside, source_index, copy_index) for copy_index in range(asset.copies))
     if not s.insertion_order:
         variants.sort(key=lambda a: a[1][0][2], reverse=True)
 
@@ -264,7 +267,7 @@ def _impose(assets, s):
             transpose_subjects(sheet)
         sheets.append(sheet)
 
-    for asset, sizes, outside in variants:
+    for asset, sizes, outside, source_index, copy_index in variants:
         if outside and row:
             close_row()
         if not row:
@@ -285,7 +288,7 @@ def _impose(assets, s):
         if y + max(row_h, h) + s.bottom + footer > height + 1e-6:
             finish()
             sheet, y = Sheet(s.width), top
-        row.append(Frame(asset, x, y, w, h, rotation, outside))
+        row.append(Frame(asset, x, y, w, h, rotation, outside, source_index, copy_index))
         x += w + gap_x
         row_h = max(row_h, h)
         if outside:
@@ -310,7 +313,8 @@ def transpose_subjects(sheet):
         f = sheet.rows[r][c]
         key = (round(f.w, 3), round(f.h, 3), f.outside)
         subject = sources[key].pop()
-        sheet.rows[r][c] = replace(f, asset=subject.asset, rotation=subject.rotation)
+        sheet.rows[r][c] = replace(f, asset=subject.asset, rotation=subject.rotation,
+                                     source_index=subject.source_index, copy_index=subject.copy_index)
 
 
 def marks_for(sheet, s):
