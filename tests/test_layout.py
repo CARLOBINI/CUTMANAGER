@@ -81,13 +81,14 @@ class LayoutTest(unittest.TestCase):
             src = root / "CMYK.tiff"
             Image.new("CMYK", (120, 180), (0, 255, 0, 0)).save(src, dpi=(72, 72))
             original, = inspect(src)
-            settings = Settings(reverse=True, white_spot="Spot white", marks="Fotoba + CutContour")
+            settings = Settings(reverse=True, white_spot="Spot white", marks="Fotoba + CutContour", barcode=False)
+            self.assertEqual(settings.marks, "Fotoba")
             pdf = root / "with_spot.pdf"
             export(pdf, impose([original], settings), settings)
             with Pdf.open(pdf) as doc:
                 page = doc.pages[0]
                 self.assertEqual(page.Rotate, 180)
-                self.assertEqual(page.Resources.ColorSpace.CutContour[0], "/Separation")
+                self.assertNotIn("/CutContour", page.Resources.ColorSpace)
                 self.assertEqual(page.Resources.ColorSpace.SpotWhite[1], "/Spot white")
                 self.assertEqual(page.Resources.XObject.Im0.ColorSpace, "/DeviceCMYK")
             target = root / "vector.pdf"

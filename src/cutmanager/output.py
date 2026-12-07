@@ -295,9 +295,8 @@ def page_stream(pdf, sheet, s, sources, barcodes_cache):
                 ops.append(box(*coords) + " f")
     marks, barcodes = marks_for(sheet, s)
     for mark in marks:
-        if mark.color != "contour":
-            ops.extend((color(mark.color), box(mark.x, mark.y, mark.w, mark.h) + " f"))
-    if s.white_spot or any(m.color == "contour" for m in marks):
+        ops.extend((color(mark.color), box(mark.x, mark.y, mark.w, mark.h) + " f"))
+    if s.white_spot:
         resources.ColorSpace = Dictionary()
         resources.ExtGState = Dictionary(Overprint=Dictionary(Type=Name.ExtGState, OP=True, op=True, OPM=1))
 
@@ -310,11 +309,6 @@ def page_stream(pdf, sheet, s, sources, barcodes_cache):
             resources.ColorSpace.SpotWhite = separation(s.white_spot)
             ops.append("q /Overprint gs /SpotWhite cs 1 scn")
             ops.extend(box(m.x, m.y, m.w, m.h) + " f" for m in marks if m.color == "white")
-            ops.append("Q")
-        if any(m.color == "contour" for m in marks):
-            resources.ColorSpace.CutContour = separation("CutContour")
-            ops.extend(("q /Overprint gs /CutContour CS 1 SCN", num(.1 / unit) + " w"))
-            ops.extend(box(m.x, m.y, m.w, m.h) + " S" for m in marks if m.color == "contour")
             ops.append("Q")
     for text, x, y, w, h in notes_for(sheet, s, barcodes):
         if w <= 0 or h <= 0:
@@ -400,8 +394,8 @@ def export(path, sheets, settings):
     suffix = path.suffix.lower()
     if suffix not in (".pdf", ".tif", ".tiff"):
         raise ValueError("Scegli una destinazione PDF o TIFF.")
-    if suffix != ".pdf" and (settings.white_spot or settings.marks == "Fotoba + CutContour"):
-        raise ValueError("Usa PDF per conservare le tinte piatte e CutContour.")
+    if suffix != ".pdf" and settings.white_spot:
+        raise ValueError("Usa PDF per conservare le tinte piatte.")
     pdf_path = temporary_next_to(path.with_suffix(".pdf"))
     output = pdf_path
     try:

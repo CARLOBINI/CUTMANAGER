@@ -319,8 +319,7 @@ class Sidebar(QScrollArea):
         self.mark_group = QButtonGroup(self)
         self.mark_group.setExclusive(False)
         self.marks = {}
-        for key, label in (("Crocini", "Cut Mark"), ("Fotoba", "Fotoba"), ("Gera", "Gera Mark"),
-                           ("Fotoba + CutContour", "Cut Contour")):
+        for key, label in (("Crocini", "Cut Mark"), ("Fotoba", "Fotoba"), ("Gera", "Gera Mark")):
             mark = QCheckBox(label)
             self.mark_group.addButton(mark)
             self.marks[key] = mark
@@ -336,7 +335,6 @@ class Sidebar(QScrollArea):
         grid.addWidget(self.check("mark_margin", "Add To Margin"), 2, 1)
         grid.addLayout(self.strip(self.number("gera_size", .1, 1000), "cm", None), 3, 0)
         grid.addWidget(self.check("cmyk_marks", "CMYK Marks"), 3, 1)
-        grid.addWidget(self.marks["Fotoba + CutContour"], 4, 0)
         grid.addWidget(self.check("print_positions", "Write position"), 4, 1)
         grid.addWidget(self.button("Barcode XLA…", self.barcode_dialog), 5, 0)
         grid.addWidget(self.button("Index Print", self.index_dialog), 5, 1)

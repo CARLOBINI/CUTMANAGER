@@ -84,6 +84,10 @@ class Settings:
     close_order: bool = False
     continuous_xla: bool = False
 
+    def __post_init__(self):
+        if self.marks == "Fotoba + CutContour":
+            object.__setattr__(self, "marks", "Fotoba")
+
 
 @dataclass(frozen=True)
 class Frame:
@@ -216,7 +220,7 @@ def impose(assets, s):
 
 
 def row_constraints(s):
-    fotoba = s.marks in ("Fotoba", "Fotoba + CutContour")
+    fotoba = s.marks == "Fotoba"
     pad = s.mark_size if s.marks == "Crocini" and s.mark_margin else 0
     left = max(s.left, 5 + s.white_gap) if fotoba else s.left + pad
     right = max(s.right, s.left + 5 if s.duplex else 5) if fotoba else s.right + pad
@@ -239,7 +243,7 @@ def _impose(assets, s):
         raise ValueError("Sono consentite al massimo 5.000 copie per montaggio.")
     if not assets:
         return []
-    fotoba = s.marks in ("Fotoba", "Fotoba + CutContour")
+    fotoba = s.marks == "Fotoba"
     pad = s.mark_size if s.marks == "Crocini" and s.mark_margin else 0
     extra = label_space(s)
     left, right, gap_x, max_columns = row_constraints(s)
@@ -343,7 +347,6 @@ def marks_for(sheet, s):
         return [], []
     frames = [frame for row in rows for frame in row]
     left, right = s.left, sheet.width
-    contour = s.marks == "Fotoba + CutContour"
     if s.duplex:
         right = sheet.width - s.left - 4
     result, barcodes = [], []
@@ -385,8 +388,7 @@ def marks_for(sheet, s):
     previous = None
     changed_in_run = False
     for row in rows:
-        if not contour:
-            band(row[0].y - 14)
+        band(row[0].y - 14)
     end = max(f.y + f.h for f in frames) + label_space(s)
     if not s.omit_last:
         band(end)
@@ -397,12 +399,6 @@ def marks_for(sheet, s):
         if i == 0:
             add(rail - s.white_gap, 0, 4 + s.white_gap, sheet.height, "white")
             add(rail, 0, 4, sheet.height)
-        if contour:
-            add(rail - .7, first.y, 5.4, row_height, "contour")
-            if i == len(rows) - 1 and not s.omit_last:
-                for frame in row:
-                    add(frame.x, frame.y + frame.h, frame.w, 14, "contour")
-            continue
         for f in row[1:]:
             add(f.x - 3, f.y, 2, row_height)
         add(last.x + last.w + 1, last.y, 4, row_height)
@@ -417,7 +413,7 @@ def marks_for(sheet, s):
         if signature != previous:
             barcodes.append(Barcode(first.x + 31, y_front[i], signature))
         previous = signature
-    if s.duplex and not contour:
+    if s.duplex:
         rail2 = sheet.width - s.left - 4
         add(rail2, 0, 4, sheet.height)
         first_rail = rows[0][0].x - 5
@@ -468,7 +464,7 @@ def index_for(sheet, s):
             continue
         items = list(dict.fromkeys(frame.asset for frame in row))
         first, last = row[0], row[-1]
-        if s.index_band and s.marks in ("Fotoba", "Fotoba + CutContour"):
+        if s.index_band and s.marks == "Fotoba":
             size = min(12, s.index_width / len(items), (sheet.width - first.x) / len(items))
             for n, asset in enumerate(items):
                 yield asset, sheet.width - size * (len(items) - n), first.y - 14, size

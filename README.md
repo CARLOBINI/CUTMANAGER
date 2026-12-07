@@ -5,18 +5,21 @@ Prima versione Windows del montaggio per Fotoba. Il pacchetto di sviluppo si avv
 
 ## Setup Windows
 
-Il setup installa CutManager per l’utente corrente e scarica da DevSupport
-quattro archivi per applicazione, Qt, librerie di immagini e PDF, e motore di
-licenza. Verifica gli SHA-256 prima di installare. La disinstallazione è
-disponibile da **App installate** in Windows.
+Il setup mostra le versioni disponibili e la cartella di destinazione.
+Installa per l’utente corrente e verifica gli SHA-256 prima di installare.
+Gli aggiornamenti riusano i pacchetti verificati già scaricati e scaricano
+da DevSupport i componenti mancanti. La disinstallazione è disponibile da
+**App installate** in Windows.
 
 Per compilare il setup di una build esistente con Inno Setup 6.4.3:
 
 ```powershell
-python tools/build_setup.py --iscc "C:\percorso\ISCC.exe" --app-dir dist/CutManager --version 0.1.0
+python tools/build_setup.py --iscc "C:\percorso\ISCC.exe" --app-dir dist/CutManager --version 0.1.1 --previous-packages dist/setup/packages
 ```
 
-L’output è in `dist/setup`. Il setup pubblico legge gli archivi da
+L’output è in `dist/setup`. Il setup incorpora l’elenco delle release e gli hash dei pacchetti.
+**Aggiorna elenco** ricontrolla la disponibilità delle release incluse.
+Il setup pubblico legge gli archivi da
 `https://devsupport.it/CutManager/packages/`. Per una prova senza Internet,
 lascia la cartella `packages` accanto a `CutManagerSetup.exe` e avvia
 `.\CutManagerSetup.exe /OFFLINE`. Entrambe le modalità verificano gli stessi
@@ -61,7 +64,7 @@ White Gap in mm. Il tavolo e l’export usano un foglio continuo con altezza cal
   e overflow, direzione, riferimenti duplex, abbondanza Mirror/Pixel/Fit, Spot
   White e White Gap. Il calcolo automatico confronta la lunghezza dei montaggi.
 - **Image FIT**: contenimento, riempimento o dimensione reale, orientamento e ordine.
-- **Cut Mark**: crocini, Fotoba, Gera o CutContour, offset ai margini, posizioni,
+- **Cut Mark**: crocini, Fotoba e Gera, offset ai margini, posizioni,
   opzioni barcode XLA e Index Print. FTP conserva l’attivazione del servizio
   storico per le configurazioni esistenti.
 - **Multiple copies special settings**: esporta la coppia PDF `_cpyN` e

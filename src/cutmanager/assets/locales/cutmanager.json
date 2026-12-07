@@ -399,16 +399,6 @@
     "zh_CN": "CMYK 标记",
     "ja": "CMYK マーク"
   },
-  "Cut Contour": {
-    "it": "Contorno di taglio",
-    "en": "Cut contour",
-    "es": "Contorno de corte",
-    "de": "Schnittkontur",
-    "fr": "Contour de découpe",
-    "pt": "Contorno de corte",
-    "zh_CN": "裁切轮廓",
-    "ja": "カット輪郭"
-  },
   "Write position": {
     "it": "Scrivi posizioni",
     "en": "Print positions",

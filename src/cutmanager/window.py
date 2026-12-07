@@ -929,10 +929,7 @@ class Window(QMainWindow):
             return
         marks, barcodes = marks_for(sheet, s)
         for mark in marks:
-            if mark.color == "contour":
-                scene.addRect(mark.x, mark.y, mark.w, mark.h, QPen(QColor("#d00085"), 0))
-            else:
-                scene.addRect(mark.x, mark.y, mark.w, mark.h, none, QBrush(QColor(mark.color)))
+            scene.addRect(mark.x, mark.y, mark.w, mark.h, none, QBrush(QColor(mark.color)))
         for caption, x, y, w, h in notes_for(sheet, s, barcodes):
             if w > 0 and h > 0:
                 clip = scene.addRect(x, y, w, h, none, QBrush(Qt.GlobalColor.white))
