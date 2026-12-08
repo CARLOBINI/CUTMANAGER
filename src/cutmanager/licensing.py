@@ -31,6 +31,10 @@ class LicenseError(ValueError):
     pass
 
 
+class MissingKeyCbx(LicenseError):
+    pass
+
+
 class TransportUnavailable(LicenseError):
     pass
 
@@ -161,7 +165,7 @@ class LicenseProvider:
         self.kind = shared.value("licensing/kind", "")
         local = QSettings("DevStudio", "CutManager")
         self.selected_usb = local.value("licensing/activeUsbId", "") or shared.value("licensing/keyId", "")
-        self.internet = shared.value("licensing/serial", "")
+        self.internet = local.value("licensing/internetSerial", "") or shared.value("licensing/serial", "")
         override = os.getenv("DEVSTUDIO8I_APP_DIR")
         app = Path(sys.executable).parent
         bundled = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[2] / "build")) / "license-engine-0.3.25"
@@ -203,7 +207,7 @@ class LicenseProvider:
                     raise LicenseError("File privato KeyCBX non leggibile.") from exc
                 require(4 <= len(key) <= 56, "File privato KeyCBX non valido.")
                 return key
-        raise LicenseError("Manca il file privato KeyCBX di DevStudio 8i.")
+        raise MissingKeyCbx("Manca il file privato KeyCBX di DevStudio 8i.")
 
     def engine(self, command):
         path = self.ready_engine()
@@ -258,7 +262,7 @@ class LicenseProvider:
             try:
                 return serial_number(self.load_registration(self.registration_file, self.secret()).get("serial", ""))
             except (OSError, LicenseError):
-                return ""
+                pass
         return self.internet
 
     def load_registration(self, path, password):
@@ -275,10 +279,9 @@ class LicenseProvider:
         return available[0]
 
     def registration_url(self, serial, language, *, usb_id=""):
-        password = self.secret()
         if usb_id:
             machine = self.connected_usb(usb_id)
-            response = self.online(machine, True, "", language, password, lookup=True)
+            response = self.online(machine, True, "", language, None, lookup=True)
             code = verify_binding(response, machine, True, "")
         else:
             code = serial_number(serial)
@@ -290,7 +293,12 @@ class LicenseProvider:
         return self.register(data, serial)
 
     def register(self, data, serial, *, usb_id=""):
-        password = self.secret()
+        try:
+            password = self.secret()
+        except MissingKeyCbx as exc:
+            if usb_id:
+                raise
+            raise LicenseError("Dopo la registrazione nel browser, torna qui e premi Verifica con il codice Internet.") from exc
         hardware = bool(usb_id)
         machine = self.connected_usb(usb_id) if hardware else self.machine_id()
         wanted = "" if hardware else serial_number(serial)
@@ -323,7 +331,7 @@ class LicenseProvider:
 
     def online(self, machine, hardware, wanted, language, password, lookup=False):
         query = {"id": machine, "lang": re.split("[_-]", language, 1)[0].lower(),
-                 "reg": "n", "crp": "n" if lookup else "y", "qrcode": "n"}
+                 "reg": "n", "crp": "n" if lookup or password is None else "y", "qrcode": "n"}
         if not hardware:
             query["serial"] = wanted
         try:
@@ -338,19 +346,29 @@ class LicenseProvider:
             if isinstance(exc.reason, (socket.gaierror, TimeoutError, ConnectionError)):
                 raise TransportUnavailable("Connessione KeyCBX non disponibile.") from exc
             raise LicenseError("Servizio KeyCBX non disponibile o connessione non verificata.") from exc
-        if lookup:
+        if lookup or password is None:
             discovery = object_from(data)
-            if "dati" not in discovery:
+            if not {"dati", "cifrato", "chiave"}.intersection(discovery):
                 return discovery
+            require(password is not None, "Il servizio ha restituito una licenza cifrata. Completa la registrazione e riprova.")
         return decode_envelope(data, password)
 
     def verify(self, language="it", *, hardware_mode=None, usb_id="", serial=""):
-        password = self.secret()
         if hardware_mode is None:
             selection = QSettings("DevStudio", "CutManager").value("licensing/activeKind", "")
             hardware_mode = self.preferred_hardware() or (
                 not selection and not self.registration_file.exists() and not self.internet)
         hardware = hardware_mode
+        try:
+            password = self.secret()
+        except MissingKeyCbx:
+            if hardware:
+                raise
+            # Verify only a fresh response from the authenticated HTTPS service.
+            wanted = serial_number(serial or self.internet)
+            machine = self.machine_id()
+            document = self.online(machine, False, wanted, language, None)
+            return validate(document, machine, False, wanted)
         path = self.usb_registration_file if hardware else self.registration_file
         path_exists = path.is_file()
         if hardware:
@@ -369,7 +387,13 @@ class LicenseProvider:
         else:
             if not hardware:
                 require(wanted, "Registra una licenza Internet per continuare.")
-            code, wrapper = self.read_image(machine, hardware, wanted, password)
+            try:
+                code, wrapper = self.read_image(machine, hardware, wanted, password)
+            except LicenseError:
+                if hardware:
+                    raise
+                document = self.online(machine, False, wanted, language, password)
+                return validate(document, machine, False, wanted)
         token = hashlib.sha256(f"{machine}:{code}".encode("ascii")).hexdigest()
         denied = self.refusal_dir / (token + ".denied")
         try:

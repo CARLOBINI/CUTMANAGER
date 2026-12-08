@@ -18,6 +18,7 @@ $local = [Environment]::GetFolderPath('LocalApplicationData')
 $knownInstall = Get-ItemProperty -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{4F18C21C-E986-4A51-A9C0-EFE7D98B2B33}_is1' -ErrorAction SilentlyContinue
 $script:worker = $null
 $script:downloadLog = $null
+$script:installedDestination = $null
 $script:checks = @()
 $client = [Net.Http.HttpClient]::new()
 $client.Timeout = [TimeSpan]::FromSeconds(6)
@@ -80,6 +81,11 @@ $refresh = Add-Button (Text 'Aggiorna elenco' 'Refresh list') 25 548 149 34 'Bot
 $install = Add-Button (Text 'Scarica e installa' 'Download and install') 418 548 188 34 'Bottom,Right'
 $close = Add-Button (Text 'Chiudi' 'Close') 618 548 126 34 'Bottom,Right'
 $form.AcceptButton = $install
+$openFolder = Add-Button (Text 'Apri cartella' 'Open folder') 185 548 140 34 'Bottom,Left'
+$openFolder.Visible = $false
+$openFolder.add_Click({
+    if ($script:installedDestination) { Invoke-Item -LiteralPath $script:installedDestination }
+})
 
 function Registered-Version {
     if (-not $path.Text -or -not [IO.Path]::IsPathRooted($path.Text)) { return '' }
@@ -176,6 +182,8 @@ $install.add_Click({
             ('/DIR="' + $destination.TrimEnd('\') + '"'), ('/VERSION=' + $release.version),
             ('/LOG="' + $script:downloadLog + '"'), ('/LANG=' + $Language))
         if ($Offline) { $arguments += '/OFFLINE' }
+        $script:installedDestination = $destination
+        $openFolder.Visible = $false
         $script:worker = Start-Process -FilePath $Bootstrap -ArgumentList $arguments -WindowStyle Hidden -PassThru
         $install.Enabled = $false; $refresh.Enabled = $false; $path.Enabled = $false
         $browse.Enabled = $false; $list.Enabled = $false; $close.Enabled = $false
@@ -197,8 +205,17 @@ $timer.add_Tick({
         $script:worker = $null
         $progress.Style = 'Continuous'
         $progress.Value = if ($code -eq 0) { 100 } else { 0 }
-        $status.Text = if ($code -eq 0) { Text 'Installazione completata.' 'Installation complete.' } else {
-            (Text 'Installazione non riuscita. Registro: ' 'Installation failed. Log: ') + $script:downloadLog
+        if ($code -eq 0) {
+            $openFolder.Visible = $true
+            $destination = $script:installedDestination
+            $status.Text = (Text 'Installato in ' 'Installed in ') + $destination
+            try {
+                Start-Process -FilePath (Join-Path $destination 'CutManager.exe') -WorkingDirectory $destination -ErrorAction Stop
+            } catch {
+                $status.Text = (Text 'Installato. Avvia dal collegamento oppure apri la cartella: ' 'Installed. Launch from the shortcut or open the folder: ') + $destination
+            }
+        } else {
+            $status.Text = (Text 'Installazione non riuscita. Registro: ' 'Installation failed. Log: ') + $script:downloadLog
         }
         $refresh.Enabled = $true; $path.Enabled = $true
         $browse.Enabled = $true; $list.Enabled = $true; $close.Enabled = $true

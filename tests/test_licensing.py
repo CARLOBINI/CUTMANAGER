@@ -8,7 +8,7 @@ import zlib
 
 from Crypto.Cipher import Blowfish
 
-from cutmanager.licensing import LicenseError, LicenseProvider, TransportUnavailable, decode_envelope, validate
+from cutmanager.licensing import LicenseError, LicenseProvider, MissingKeyCbx, TransportUnavailable, decode_envelope, validate
 
 
 PASSWORD = b"fixture-secret-only"
@@ -68,8 +68,9 @@ class LicensingTests(unittest.TestCase):
             with patch.object(self.provider, "online", side_effect=TransportUnavailable):
                 self.assertTrue(self.provider.verify().offline)
         with patch.object(self.provider, "engine", return_value={"machineId": "{3ac0f54d-2619-4ad9-a10d-323615e56e06}"}):
-            with self.assertRaisesRegex(LicenseError, "Immagine della licenza assente"):
-                self.provider.verify()
+            with patch.object(self.provider, "online", return_value=document):
+                with self.assertRaisesRegex(LicenseError, "altro computer"):
+                    self.provider.verify()
 
     def test_usb_license_needs_the_registered_dongle_and_two_server_checks(self):
         document = self.set_license(hardware=True)
@@ -114,6 +115,24 @@ class LicensingTests(unittest.TestCase):
                     self.provider.register_internet(envelope(rejected), SERIAL)
                 self.assertEqual(self.provider.registration_file.read_bytes(), on_disk)
 
+
+    def test_fresh_internet_install_can_verify_online_without_private_key(self):
+        document = self.set_license()
+        (self.provider.images[0] / (SERIAL + ".fci")).unlink()
+        self.provider.internet = ""
+        with patch.object(self.provider, "secret", side_effect=MissingKeyCbx), \
+                patch.object(self.provider, "engine", return_value={"machineId": MACHINE}):
+            self.assertIn("reg=y", self.provider.registration_url(SERIAL, "it"))
+            with patch.object(self.provider, "online", return_value=document) as online:
+                self.assertEqual(self.provider.verify(hardware_mode=False, serial=SERIAL).serial, SERIAL)
+                online.assert_called_once_with(MACHINE, False, SERIAL, "it", None)
+                document["immagine"]["moduli"]["stringa"] = "0" * 64
+                with self.assertRaisesRegex(LicenseError, "modulo 15"):
+                    self.provider.verify(hardware_mode=False, serial=SERIAL)
+            with patch.object(self.provider, "online", side_effect=TransportUnavailable):
+                with self.assertRaises(TransportUnavailable):
+                    self.provider.verify(hardware_mode=False, serial=SERIAL)
+        self.assertFalse(self.provider.registration_file.exists())
 
     def test_module_requires_number_and_one_based_bit_without_driver_policy(self):
         document = self.set_license()

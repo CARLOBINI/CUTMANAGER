@@ -143,7 +143,6 @@ class ProtectionDialog(QDialog):
 
         self.serial = QLineEdit()
         self.serial.setMaxLength(40)
-        self.serial.returnPressed.connect(self.verify_existing)
         self.serial.textEdited.connect(self.clear_active)
         layout.addWidget(self.serial)
         self.status = QLabel(wordWrap=True)
@@ -187,7 +186,6 @@ class ProtectionDialog(QDialog):
         self.continue_button = QPushButton("Avvia" if startup else "Usa licenza")
         self.continue_button.setProperty("_no_translate", True)
         self.continue_button.setStyleSheet(START_STYLE)
-        self.continue_button.setDefault(True)
         self.continue_button.setMinimumWidth(125)
         self.continue_button.clicked.connect(self.use_license)
         buttons.addWidget(self.demo)
@@ -195,6 +193,10 @@ class ProtectionDialog(QDialog):
         buttons.addWidget(close)
         buttons.addWidget(self.continue_button)
         layout.addLayout(buttons)
+
+        for button in self.findChildren(QPushButton):
+            button.setAutoDefault(False)
+        self.verify_button.setDefault(True)
 
         self.timer = QTimer(self, interval=1000)
         self.timer.timeout.connect(self.tick)
@@ -237,6 +239,12 @@ class ProtectionDialog(QDialog):
                 self.timer.stop()
                 self.continue_button.setText(tr("Avvia"))
                 self.notice("Licenza CutManager attiva")
+        if (getattr(self, "auto_filter", False) and event.type() == QEvent.Type.KeyPress
+                and event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter)
+                and (obj is self.serial or obj is self.keys or obj is self)):
+            if not event.isAutoRepeat():
+                self.verify_existing()
+            return True
         return super().eventFilter(obj, event)
 
     def notice(self, value):
@@ -360,6 +368,8 @@ class ProtectionDialog(QDialog):
         self.owner.prefs.setValue("licensing/activeKind", "hardware" if self.active.hardware else "internet")
         if self.active.hardware:
             self.owner.prefs.setValue("licensing/activeUsbId", self.keys.currentData())
+        else:
+            self.owner.prefs.setValue("licensing/internetSerial", self.active.serial)
         self.owner.prefs.sync()
         self.accept()
 
@@ -387,7 +397,7 @@ class ProtectionDialog(QDialog):
             return
         if QDesktopServices.openUrl(QUrl(address)):
             self.set_busy(False)
-            self.notice("Completa la registrazione su devstudio.it. Scarica il file e seleziona «Importa file di licenza…» in questa finestra.")
+            self.notice("Completa la registrazione su devstudio.it, poi torna qui e premi Verifica. Puoi anche importare il file di licenza se KeyCBX è configurato.")
             self.import_file.setFocus()
         else:
             self.show_failure("Impossibile aprire la registrazione nel browser.")

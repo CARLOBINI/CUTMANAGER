@@ -35,9 +35,6 @@ Name: "ja"; MessagesFile: "compiler:Languages\Japanese.isl"
 Name: "zh_CN"; MessagesFile: "{#CmChineseMessages}"
 #endif
 
-[Tasks]
-Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
-
 #define CmWindow SourcePath + '\CutManagerSetupWindow.ps1'
 [Files]
 Source: "{#CmWindow}"; Flags: dontcopy
@@ -46,7 +43,7 @@ Source: "{#CmCatalog}"; Flags: dontcopy
 
 [Icons]
 Name: "{group}\CutManager"; Filename: "{app}\CutManager.exe"; WorkingDir: "{app}"
-Name: "{autodesktop}\CutManager"; Filename: "{app}\CutManager.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{autodesktop}\CutManager"; Filename: "{app}\CutManager.exe"; WorkingDir: "{app}"
 
 [Run]
 Filename: "{app}\CutManager.exe"; Description: "{cm:LaunchProgram,CutManager}"; Flags: nowait postinstall skipifsilent

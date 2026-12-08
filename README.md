@@ -9,12 +9,13 @@ Il setup mostra le versioni disponibili e la cartella di destinazione.
 Installa per l’utente corrente e verifica gli SHA-256 prima di installare.
 Gli aggiornamenti riusano i pacchetti verificati già scaricati e scaricano
 da DevSupport i componenti mancanti. La disinstallazione è disponibile da
-**App installate** in Windows.
+**App installate** in Windows. Il setup crea un collegamento sul desktop e
+nel menu Start, mostra la cartella di destinazione e avvia l’app al termine.
 
 Per compilare il setup di una build esistente con Inno Setup 6.4.3:
 
 ```powershell
-python tools/build_setup.py --iscc "C:\percorso\ISCC.exe" --app-dir dist/CutManager --version 0.1.1 --previous-packages dist/setup/packages
+python tools/build_setup.py --iscc "C:\percorso\ISCC.exe" --app-dir dist/CutManager --version 0.1.2 --previous-packages dist/Setup-CutManager/packages
 ```
 
 L’output è in `dist/setup`. Il setup incorpora l’elenco delle release e gli hash dei pacchetti.
@@ -138,6 +139,11 @@ Segnala quali file dell’assistente upstream sono cambiati. Per aggiornare le
 funzioni, adatta il cambiamento ai controlli e al flusso di CutManager, poi rivedi
 `assets/assistant/guida.md`, `assets/assistant/tours/cutmanager.json` e
 `assets/locales/cutmanager.json` se cambiano guida o testi. I flussi RIP rimangono in DevStudio.
+
+La prima verifica di una licenza Internet può avvenire online anche senza
+KeyCBX locale. In questo caso il codice viene ricordato e viene verificato
+online alle aperture successive. Le licenze disponibili offline continuano
+a usare i dati KeyCBX cifrati.
 
 ## Formati in ingresso
 

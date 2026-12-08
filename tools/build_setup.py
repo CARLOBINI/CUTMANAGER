@@ -57,8 +57,14 @@ def read_previous(folder):
                 if key in parts:
                     raise ValueError(f"Più pacchetti {key} per la versione {release}")
                 parts[key] = (path, archive_info(path))
-        if not releases or any(len(parts) != 4 for parts in releases.values()):
-            raise ValueError("Occorrono quattro pacchetti per ciascuna versione precedente.")
+        inherited = {}
+        for version in sorted(releases, key=lambda version: tuple(map(int, version.split(".")))):
+            inherited = {**inherited, **releases[version]}
+            if len(inherited) != 4:
+                raise ValueError("Occorrono quattro componenti per la prima versione precedente.")
+            releases[version] = inherited
+        if not releases:
+            raise ValueError("Nessuna versione precedente trovata.")
     return releases
 
 
@@ -129,7 +135,7 @@ def main():
     parser.add_argument("--iscc", type=Path, required=True)
     parser.add_argument("--app-dir", type=Path, required=True)
     parser.add_argument("--output", type=Path, default=ROOT / "dist/setup")
-    parser.add_argument("--version", default="0.1.1")
+    parser.add_argument("--version", default="0.1.2")
     parser.add_argument("--previous-packages", type=Path)
     parser.add_argument("--base-url", default=DEVSUPPORT,
                         help="Override with a loopback URL to test HTTP downloads")
@@ -173,7 +179,7 @@ def main():
             "packageUrl": package_url,
             "releases": [
                 {"version": release, "date": date.today().isoformat() if release == version else
-                 {"0.1.0": "2026-12-06"}.get(release, ""),
+                 {"0.1.0": "2026-12-06", "0.1.1": "2026-12-07"}.get(release, ""),
                  "packages": [name for name, _, _ in items]}
                 for release, items in releases.items()
             ],
