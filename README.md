@@ -26,6 +26,16 @@ lascia la cartella `packages` accanto a `CutManagerSetup.exe` e avvia
 `.\CutManagerSetup.exe /OFFLINE`. Entrambe le modalità verificano gli stessi
 hash.
 
+Per una build pubblica firmata, aggiungi `--sign` e riusa la configurazione
+**Firma Windows** di Gestione Release di PrintStudio 8i passando
+`--signing-config "E:\Git ai\carlo_sviluppo\userdata\release-signing\config.json"`.
+Puoi anche indicare il file con `CUTMANAGER_SIGNING_CONFIG` o
+`PRINTSTUDIO_SIGNING_CONFIG`. Sono supportati il certificato Code Signing
+nell’archivio Windows e Azure Artifact Signing con profilo Public Trust.
+Il setup viene firmato con SHA-256 e timestamp RFC 3161. La build con firma
+richiesta si interrompe se i controlli falliscono. Dopo la firma, il file
+`windows-signing.json` riporta l’editore e lo SHA-256 del setup da pubblicare.
+
 ## Prova il flusso
 
 1. Apri i file vettoriali o raster oppure trascinali nella finestra.

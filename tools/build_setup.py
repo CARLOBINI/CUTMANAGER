@@ -140,6 +140,8 @@ def main():
     parser.add_argument("--base-url", default=DEVSUPPORT,
                         help="Override with a loopback URL to test HTTP downloads")
     parser.add_argument("--chinese-messages", type=Path)
+    parser.add_argument("--sign", action="store_true", help="Require a verified Authenticode signature on the setup")
+    parser.add_argument("--signing-config", type=Path, help="Reuse a PrintStudio Windows signing configuration")
     args = parser.parse_args()
     version = args.version
     if not re.fullmatch(r"\d{1,5}\.\d{1,5}\.\d{1,5}", version):
@@ -151,6 +153,13 @@ def main():
         and re.fullmatch(r"http://127\.0\.0\.1:\d+(?:/[\w./-]+)?", base)
     ):
         parser.error("--base-url must be DevSupport or a local test endpoint")
+    signer = None
+    if args.sign or args.signing_config:
+        signer = ["powershell.exe", "-NoProfile", "-NonInteractive", "-File",
+                  str(ROOT / "tools/Sign-CutManagerSetup.ps1")]
+        if args.signing_config:
+            signer.extend(["-ConfigPath", str(args.signing_config.resolve())])
+        subprocess.run([*signer, "-Check"], check=True)
     output = args.output.resolve()
     previous = read_previous(args.previous_packages)
     version_key = lambda value: tuple(map(int, value.split(".")))
@@ -185,12 +194,28 @@ def main():
             ],
         }, indent=2), encoding="utf-8")
         options = [f"/DCmChineseMessages={args.chinese_messages.resolve()}"] if args.chinese_messages else []
+        build_output = Path(work_dir) if signer else output
         subprocess.run(
-            [str(args.iscc.resolve()), f"/O{output}", f"/DCmVersion={version}",
+            [str(args.iscc.resolve()), f"/O{build_output}", f"/DCmVersion={version}",
              f"/DCmIcon={ROOT / 'src/cutmanager/assets/CutManager.ico'}", f"/DCmFiles={files}", f"/DCmDownload={download}", f"/DCmCatalog={catalog}",
              *options, str(ROOT / "tools/CutManagerSetup.iss")],
             check=True,
         )
+        if signer:
+            setup = build_output / "CutManagerSetup.exe"
+            subprocess.run([*signer, "-SetupPath", str(setup)], check=True)
+            receipt = build_output / "windows-signing.json"
+            if not receipt.is_file():
+                raise RuntimeError("Ricevuta di firma assente.")
+            # Keep the existing output in place if compilation or signing fails.
+            with TemporaryDirectory(dir=output) as staging:
+                stage = Path(staging)
+                for file in (setup, receipt):
+                    copy2(file, stage / file.name)
+                (stage / setup.name).replace(output / setup.name)
+                (stage / receipt.name).replace(output / receipt.name)
+        else:
+            (output / "windows-signing.json").unlink(missing_ok=True)
 
 
 if __name__ == "__main__":
