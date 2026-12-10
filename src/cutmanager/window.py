@@ -4,6 +4,7 @@ from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, replace
 import json
+from itertools import count
 from math import ceil, isfinite, log2
 from pathlib import Path
 import sys
@@ -13,13 +14,16 @@ from PIL.ImageQt import ImageQt
 from PySide6.QtCore import QMarginsF, QPointF, QRectF, QSettings, QSignalBlocker, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QBrush, QColor, QFont, QIcon, QImage, QKeySequence, QPainter, QPen, QPixmap, QTransform, QUndoCommand, QUndoStack
 from PySide6.QtWidgets import (
-    QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox,
-    QFileDialog, QFormLayout, QFrame, QGraphicsScene, QGraphicsView,
+    QAbstractItemView, QApplication, QDialog,
+    QFileDialog, QFrame, QGraphicsScene, QGraphicsView,
     QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit,
-    QPushButton, QSlider, QSpinBox, QSplitter, QStackedWidget, QTableWidget,
+    QPushButton, QSizePolicy, QSlider, QSplitter, QStackedWidget, QTabWidget, QTableWidget,
     QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
+from .config_dialogs import HotFolderDialog
+from .export_panel import ExportPanel
+from .hot_folder import HotInbox, fingerprint
 from .layout import (
     Asset, Settings, XLA_BARCODE_HEIGHT, XLA_BARCODE_WIDTH, XLA_CONTROL_OFFSET,
     image_tiles, impose, index_for, marks_for, notes_for, xla_enabled, xla_placement_fits,
@@ -31,7 +35,7 @@ from .i18n import Language, tr
 from .assistant import Assistant
 from .licensing import LicenseProvider
 from .protection import ProtectionDialog
-from .toolbar import XojoToolbar
+from .toolbar import ArtworkButton, XojoToolbar
 from .table_drag import SheetDrag
 from .ui_state import remember_dialog
 
@@ -209,6 +213,7 @@ class Window(QMainWindow):
         self.active_license = None
         self.license_problem = ""
         self.assets, self.sheets, self.jobs = [], [], []
+        self.export_ids = count()
         self.cache = OrderedDict()
         self.barcode_cache = OrderedDict()
         self.barcode_busy = False
@@ -220,16 +225,18 @@ class Window(QMainWindow):
         self.edit_history.setUndoLimit(100)
         self.edit_state = None
         self.hot_folder = self.prefs.value("hotInput", "")
-        self.hot_pending = {}
+        self.hot_inbox = None
+        self.hot_members = {}
         self.hot_since = 0.0
-        self.hot_force = False
-        self.hot_export = self.prefs.value("hotExport", False, type=bool)
-        self.hot_format = self.prefs.value("hotFormat", "PDF")
+        self.hot_exporting = False
+        self.hot_error = ""
+        self.hot_notice = ""
+        self.hot_last = None
         self.hot_subfolders = self.prefs.value("hotSubfolders", False, type=bool)
         self.hot_delay = self.prefs.value("hotDelay", 0, type=int)
         self.hot_count = self.prefs.value("hotCount", 0, type=int)
-        self.hot_seen = {}
-        self.hot_done = set()
+        self.hot_length = self.prefs.value("hotLength", 0, type=int)
+        self.hot_priority = self.prefs.value("hotPriority", 0, type=int)
         self.revision = 0
         self.shown_revision = -1
         self.table_drag = None
@@ -244,7 +251,7 @@ class Window(QMainWindow):
         self.poll = QTimer(self, interval=70)
         self.poll.timeout.connect(self.poll_jobs)
         self.poll.start()
-        self.monitor = QTimer(self, interval=1800)
+        self.monitor = QTimer(self, interval=1000)
         self.monitor.timeout.connect(self.scan_hot_folder)
 
         self.setWindowTitle("CutManager — Impose for Fotoba")
@@ -292,8 +299,6 @@ class Window(QMainWindow):
         self.pending_camera = self.prefs.value("workspace/camera")
         self.pending_table_scroll = self.prefs.value("workspace/listScroll")
         self.restore_workspace()
-        if self.sidebar.hot_start.isChecked() and self.hot_folder:
-            self.sidebar.hot_enabled.setChecked(True)
 
     def restore_workspace(self):
         for key, restore in (
@@ -410,7 +415,7 @@ class Window(QMainWindow):
             action.triggered.connect(handler)
             menu.addAction(action)
         menu.addAction("Rapporto", self.show_report)
-        edit = self.menuBar().addMenu("&Modifica")
+        edit = self.edit_menu = self.menuBar().addMenu("&Modifica")
         undo = edit.addAction("Annulla modifica", self.edit_history.undo)
         undo.setShortcuts(QKeySequence.StandardKey.Undo)
         undo.setEnabled(False)
@@ -454,6 +459,10 @@ class Window(QMainWindow):
         self.sidebar.horizontalScrollBar().setValue(0)
 
     def language_changed(self):
+        self.show_hot_status()
+        self.right_tabs.setTabText(0, tr("Immagini del lavoro"))
+        self.right_tabs.setTabText(1, tr("File generati"))
+        self.export_panel.retranslate()
         QTimer.singleShot(0, self.fit_sidebar_language)
         for code, action in self.language_actions.items():
             action.setChecked(code == self.language.code)
@@ -470,6 +479,8 @@ class Window(QMainWindow):
         return self.sidebar.settings()
 
     def reset(self):
+        if self.hot_locked():
+            return
         answer = QMessageBox.question(self, "Reset All", "Ripristinare le impostazioni del montaggio?")
         if answer == QMessageBox.StandardButton.Yes:
             self.sidebar.apply(Settings(fit="Originale", insertion_order=False, cmyk_marks=False))
@@ -531,12 +542,14 @@ class Window(QMainWindow):
         self.zoom_text.setText(f"{round(100 * 2 ** (self.view.zoom / 100))}%" if present else "—")
 
     def file_panel(self):
+        self.right_tabs = QTabWidget()
+        self.right_tabs.setMinimumWidth(330)
         widget = QWidget()
-        widget.setMinimumWidth(330)
         column = QVBoxLayout(widget)
-        column.addWidget(QLabel("Immagini del lavoro"))
+        column.setContentsMargins(2, 4, 2, 2)
         self.table = QTableWidget(0, 5)
         self.table.setObjectName("guide_images")
+        self.image_edit_triggers = self.table.editTriggers()
         self.table.setHorizontalHeaderLabels(["Nome", "L mm", "H mm", "Copie", "°"])
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setAlternatingRowColors(True)
@@ -549,17 +562,61 @@ class Window(QMainWindow):
         self.table.itemSelectionChanged.connect(self.paint_sheet)
         column.addWidget(self.table, 1)
         buttons = QHBoxLayout()
-        for text, action in (("↑", lambda: self.move(-1)), ("↓", lambda: self.move(1)),
-                             ("Ruota", self.rotate), ("Duplica", self.duplicate), ("Rimuovi", self.remove)):
-            button = QPushButton(text)
-            button.clicked.connect(action)
-            buttons.addWidget(button)
+        self.image_actions = []
+        buttons.setSpacing(2)
+        for key, name, label, action in (
+            ("edit", "editImageData", "Modifica dati immagini", self.edit_selection),
+            ("delete", "deleteAllImages", "Elimina tutte", self.remove_all),
+            ("delete", "deleteSelectedImages", "Elimina selezione", self.remove),
+        ):
+            group = QHBoxLayout()
+            group.setSpacing(1)
+            caption = QLabel(label, alignment=Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            caption.setWordWrap(True)
+            caption.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+            group.addWidget(caption, 1)
+            button = ArtworkButton(ASSETS / "job-buttons", key, label, action, size=(43, 43), object_name=name)
+            self.image_actions.append(button)
+            group.addWidget(button)
+            buttons.addLayout(group, 1)
         column.addLayout(buttons)
+        for label, action in (("Modifica dati immagini", self.edit_selection), ("Sposta in alto", lambda: self.move(-1)),
+                              ("Sposta in basso", lambda: self.move(1)), ("Ruota selezione", self.rotate),
+                              ("Duplica selezione", self.duplicate), ("Elimina selezione", self.remove)):
+            menu_item = QAction(label, self.table)
+            menu_item.triggered.connect(action)
+            self.table.addAction(menu_item)
+        self.table.setContextMenuPolicy(Qt.ContextMenuPolicy.ActionsContextMenu)
         self.total_info = QLabel("0 immagini")
         column.addWidget(self.total_info)
-        return widget
+        self.export_panel = ExportPanel()
+        self.right_tabs.addTab(widget, tr("Immagini del lavoro"))
+        self.right_tabs.addTab(self.export_panel, tr("File generati"))
+        return self.right_tabs
+
+    def edit_selection(self):
+        selected = self.selection()
+        if selected:
+            row = self.table.currentRow()
+            row = row if row in selected else selected[0]
+            col = max(1, self.table.currentColumn())
+            item = self.table.item(row, col)
+            self.table.setCurrentCell(row, col)
+            self.table.setFocus()
+            self.table.editItem(item)
+
+    def remove_all(self):
+        if not self.assets:
+            return
+        answer = QMessageBox.question(self, tr("Elimina tutte"), tr("Eliminare tutte le immagini del lavoro?"))
+        if answer == QMessageBox.StandardButton.Yes:
+            self.assets.clear()
+            self.fill_table()
+            self.changed()
 
     def choose_files(self):
+        if self.hot_locked():
+            return
         paths, _ = QFileDialog.getOpenFileNames(
             self, tr("Apri sorgenti"), self.prefs.value("dialogs/openFolder", ""), SOURCE_FILTERS)
         if paths:
@@ -583,6 +640,8 @@ class Window(QMainWindow):
                 return
             new, errors = result
             self.assets.extend(new)
+            if new and self.monitor.isActive():
+                self.hot_since = monotonic()
             for asset in new:
                 self.cache.pop((asset.path, asset.page, False), None)
                 self.cache.pop((asset.path, asset.page, True), None)
@@ -594,10 +653,12 @@ class Window(QMainWindow):
         self.run_job("Lettura file…", scan, done)
 
     def dragEnterEvent(self, event):
-        if event.mimeData().hasUrls():
+        if not self.hot_locked() and event.mimeData().hasUrls():
             event.acceptProposedAction()
 
     def dropEvent(self, event):
+        if self.hot_locked():
+            return
         paths = []
         for url in event.mimeData().urls():
             path = Path(url.toLocalFile())
@@ -694,7 +755,7 @@ class Window(QMainWindow):
             self.changed()
 
     def begin_table_drag(self, point):
-        if not self.sheets or self.shown_revision != self.revision:
+        if self.hot_locked() or not self.sheets or self.shown_revision != self.revision:
             return False
         sheet = self.sheets[0]
         source = next((frame for frame in sheet.frames
@@ -798,6 +859,8 @@ class Window(QMainWindow):
         return tuple(self.assets), self.settings()
 
     def restore_edit(self, state):
+        if self.hot_locked():
+            return
         assets, settings = state
         if tuple(self.assets) != assets:
             row = self.table.currentRow()
@@ -848,6 +911,9 @@ class Window(QMainWindow):
         self.sidebar.shown_height(0)
         self.paint_sheet()
         self.statusBar().showMessage(tr(str(error)))
+        if self.monitor.isActive() and self.assets and not self.hot_exporting:
+            self.hot_error = str(error)
+            self.show_hot_status()
 
     def show_plan(self, version, sheets, settings):
         if version != self.revision:
@@ -862,6 +928,8 @@ class Window(QMainWindow):
             self.load_previews()
             self.load_xla_preview()
         self.statusBar().showMessage(tr("Foglio impaginato.") if sheets else tr("Apri file per iniziare."))
+        if self.monitor.isActive() and self.hot_length:
+            self.process_hot_table()
 
     def paint_sheet(self):
         scene = self.view.scene()
@@ -1119,12 +1187,16 @@ class Window(QMainWindow):
 
 
     def choose_destination(self):
+        if self.hot_locked():
+            return
         folder = QFileDialog.getExistingDirectory(self, tr("Cartella di destinazione"), self.output_dir.text())
         if folder:
             self.output_dir.setText(folder)
             self.prefs.setValue("output", folder)
 
     def choose_export(self):
+        if self.hot_locked():
+            return
         if not self.assets:
             self.statusBar().showMessage(tr("Aggiungi almeno un’immagine."), 4500)
             return
@@ -1140,14 +1212,37 @@ class Window(QMainWindow):
             return
         if Path(path).suffix.lower() not in (".pdf", ".tif", ".tiff"):
             path += ".tiff" if selected.startswith("TIFF") else ".pdf"
+        path = Path(path)
+        self.right_tabs.setCurrentWidget(self.export_panel)
+        run = next(self.export_ids)
+        report = self.export_panel.reported.emit
+        try:
+            targets = [target for target, _ in job_outputs(path, settings)]
+        except ValueError as exc:
+            self.assistant.record_error(exc)
+            report(run, path, None, str(exc))
+            self.statusBar().showMessage(tr(str(exc)), 12000)
+            return
+        for target in targets:
+            report(run, target, None, None)
         assets = tuple(self.assets)
         language = self.language.code
 
         def licensed_export():
             LicenseProvider().verify(language)
-            return export_job(path, assets, settings)
+            return export_job(path, assets, settings, lambda target, value: report(run, target, value, None))
 
-        self.run_job("Esportazione in corso…", licensed_export, self.export_finished)
+        def saved(paths):
+            for target in paths:
+                report(run, target, 100, None)
+            self.export_finished(paths)
+
+        def failed(exc):
+            for target in targets:
+                report(run, target, None, str(exc))
+            self.statusBar().showMessage(tr(str(exc)), 12000)
+
+        self.run_job("Esportazione in corso…", licensed_export, saved, failed)
 
     def export_finished(self, paths):
         self.assistant.record_activity({"azione": "esportazione", "file": len(paths)})
@@ -1171,6 +1266,8 @@ class Window(QMainWindow):
             QMessageBox.warning(self, "Salvataggio lavoro", str(exc))
 
     def open_project(self):
+        if self.hot_locked():
+            return
         path, _ = QFileDialog.getOpenFileName(self, tr("Apri lavoro"), self.prefs.value("dialogs/projectFolder", ""),
                                              "Lavoro CutManager (*.cutmanager)")
         if not path:
@@ -1214,217 +1311,292 @@ class Window(QMainWindow):
         message.setDetailedText("\n".join(lines))
         message.exec()
 
+    def hot_locked(self):
+        return self.monitor.isActive() or self.hot_exporting
+
+    def update_hot_controls(self):
+        active = self.monitor.isActive()
+        locked = self.hot_locked()
+        self.sidebar.set_hot_active(locked)
+        self.sidebar.hot_enabled.setEnabled(active or not self.hot_exporting)
+        self.sidebar.hot_run.setEnabled(not self.hot_exporting)
+        self.edit_menu.setEnabled(not locked)
+        self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers if locked else self.image_edit_triggers)
+        self.table.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu if locked else Qt.ContextMenuPolicy.ActionsContextMenu)
+        for button in self.image_actions:
+            button.setEnabled(not locked)
+
     def configure_hot_folder(self):
-        dialog = QDialog(self)
-        dialog.setWindowTitle("Hot Folder Settings")
-        remember_dialog(dialog, self.prefs, "hotFolder")
-        form = QFormLayout(dialog)
-        input_path = QLineEdit(self.hot_folder)
-        output_path = QLineEdit(self.output_dir.text())
-
-        def path_row(label, field):
-            row = QHBoxLayout()
-            button = QPushButton("…")
-
-            def choose():
-                path = QFileDialog.getExistingDirectory(dialog, label, field.text())
-                if path:
-                    field.setText(path)
-
-            button.clicked.connect(choose)
-            row.addWidget(field)
-            row.addWidget(button)
-            form.addRow(label, row)
-
-        path_row("In Folder", input_path)
-        path_row("Out Folder", output_path)
-        automatic = QCheckBox("Esporta il lavoro dopo l’importazione")
-        automatic.setChecked(self.hot_export)
-        form.addRow(automatic)
-        output_format = QComboBox()
-        output_format.addItems(["PDF", "TIFF"])
-        output_format.setCurrentText(self.hot_format)
-        form.addRow("Formato automatico", output_format)
-        delay = QSpinBox()
-        delay.setRange(0, 3600)
-        delay.setSpecialValueText("Disattivato")
-        delay.setValue(self.hot_delay)
-        form.addRow("Dopo inattività (s)", delay)
-        files = QSpinBox()
-        files.setRange(0, 1000)
-        files.setSpecialValueText("Disattivato")
-        files.setValue(self.hot_count)
-        form.addRow("Dopo aver ricevuto file", files)
-        subs = QCheckBox("Check Sub Folder")
-        subs.setChecked(self.hot_subfolders)
-        form.addRow(subs)
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
-        buttons.rejected.connect(dialog.reject)
-        form.addRow(buttons)
+        if self.hot_locked():
+            return False
+        dialog = HotFolderDialog(self, self.hot_folder, self.output_dir.text(), self.hot_delay,
+                                 self.hot_count, self.hot_length, self.hot_priority, self.hot_subfolders)
+        remember_dialog(dialog, self.prefs, "hotFolderConfiguration")
 
         def save():
-            source = Path(input_path.text().strip())
-            target = Path(output_path.text().strip())
-            if not input_path.text().strip() or not source.is_dir():
-                QMessageBox.warning(dialog, "Hot Folder", "Seleziona una cartella di ingresso esistente.")
+            source = Path(dialog.source.text().strip())
+            target = Path(dialog.target.text().strip())
+            if not dialog.source.text().strip() or not source.is_dir():
+                QMessageBox.warning(dialog, "Hot Folder", tr("Seleziona una cartella di ingresso esistente."))
                 return
-            if automatic.isChecked() and (not output_path.text().strip() or not target.is_dir()
-               or target.resolve() == source.resolve()
-               or (subs.isChecked() and target.resolve().is_relative_to(source.resolve()))):
-                QMessageBox.warning(dialog, "Hot Folder", "Seleziona una destinazione distinta dalle cartelle monitorate.")
+            if not dialog.target.text().strip() or not target.is_dir() or target.resolve() == source.resolve():
+                QMessageBox.warning(dialog, "Hot Folder", tr("Seleziona una destinazione distinta dalle cartelle monitorate."))
                 return
-            restart = self.monitor.isActive() and self.hot_folder != str(source.resolve())
-            if restart:
-                self.monitor.stop()
             self.hot_folder = str(source.resolve())
-            self.output_dir.setText(output_path.text())
-            self.hot_export = automatic.isChecked()
-            self.hot_format = output_format.currentText()
-            self.hot_delay, self.hot_count = delay.value(), files.value()
-            self.hot_subfolders = subs.isChecked()
+            self.output_dir.setText(str(target.resolve()))
+            self.hot_delay = dialog.delay.value() if dialog.after_delay.isChecked() else 0
+            self.hot_count = dialog.count.value() if dialog.after_count.isChecked() else 0
+            self.hot_length = dialog.length.value() if dialog.after_length.isChecked() else 0
+            self.hot_priority = dialog.priority.value() if dialog.after_priority.isChecked() else 0
+            self.hot_subfolders = dialog.subfolders.isChecked()
             for key, value in (("hotInput", self.hot_folder), ("output", self.output_dir.text()),
-                               ("hotExport", self.hot_export), ("hotFormat", self.hot_format),
                                ("hotDelay", self.hot_delay), ("hotCount", self.hot_count),
+                               ("hotLength", self.hot_length), ("hotPriority", self.hot_priority),
                                ("hotSubfolders", self.hot_subfolders)):
                 self.prefs.setValue(key, value)
-            if restart:
-                self.start_hot_folder()
             dialog.accept()
 
-        buttons.accepted.connect(save)
+        dialog.apply.clicked.connect(save)
         return dialog.exec() == QDialog.DialogCode.Accepted
 
     def toggle_hot_folder(self, enabled):
         if not enabled:
-            self.hot_force = False
             self.monitor.stop()
-            self.statusBar().showMessage("Hot folder disattivata.", 5500)
-        elif self.hot_folder or self.configure_hot_folder():
+            self.update_hot_controls()
+            self.statusBar().showMessage(tr("Hot folder disattivata."), 5500)
+            return
+        if self.hot_folder or self.configure_hot_folder():
             try:
                 self.start_hot_folder()
                 return
             except ValueError as exc:
-                self.statusBar().showMessage(str(exc), 10000)
-        if enabled:
-            self.sidebar.hot_enabled.blockSignals(True)
+                self.statusBar().showMessage(tr(str(exc)), 10000)
+        with QSignalBlocker(self.sidebar.hot_enabled):
             self.sidebar.hot_enabled.setChecked(False)
-            self.sidebar.hot_enabled.blockSignals(False)
 
     def start_hot_folder(self):
-        source = Path(self.hot_folder)
-        if not source.is_dir():
+        source = Path(self.hot_folder).resolve()
+        target = Path(self.output_dir.text()).resolve()
+        if not self.hot_folder or not source.is_dir():
             raise ValueError("La hot folder non è disponibile. Controlla Settings.")
-        if self.hot_export:
-            self.hot_destination(source)
-        self.hot_done.clear()
-        self.hot_seen.clear()
-        self.hot_pending.clear()
+        if not self.output_dir.text().strip() or not target.is_dir() or source == target:
+            raise ValueError("Seleziona una destinazione distinta dalle cartelle monitorate.")
+        self.settings()
+        inbox = self.hot_inbox
+        if inbox is None or (inbox.source, inbox.destination, inbox.subfolders) != (source, target, self.hot_subfolders):
+            self.hot_inbox = HotInbox(source, target, self.hot_subfolders)
+        table_paths = {Path(asset.path) for asset in self.assets}
+        for path in self.hot_members.keys() - table_paths:
+            self.hot_members.pop(path)
+            self.hot_inbox.read.pop(path, None)
+        self.hot_since = monotonic()
+        self.hot_error = self.hot_notice = ""
+        self.hot_last = None
+        self.cancel_table_drag()
         self.monitor.start()
-        self.statusBar().showMessage(f"Hot folder attiva: {source}", 5500)
+        self.update_hot_controls()
+        self.show_hot_status()
+        self.scan_hot_folder()
 
     def run_hot_now(self):
         if not self.monitor.isActive():
             self.sidebar.hot_enabled.setChecked(True)
-        if self.monitor.isActive():
-            self.hot_force = True
-            self.scan_hot_folder()
+        if self.monitor.isActive() and self.assets and not self.hot_exporting:
+            self.right_tabs.setCurrentWidget(self.export_panel)
+            self.start_hot_export()
+        elif self.monitor.isActive() and not self.hot_exporting:
+            self.statusBar().showMessage(tr("Nessuna immagine pronta sul tavolo."), 4000)
 
     def scan_hot_folder(self):
-        try:
-            source = Path(self.hot_folder)
-            paths = source.rglob("*") if self.hot_subfolders else source.iterdir()
-            for path in sorted(paths):
-                if not path.is_file() or path.suffix.lower() not in SUPPORTED:
-                    continue
-                stat = path.stat()
-                token = (stat.st_size, stat.st_mtime_ns)
-                key = str(path)
-                if token == self.hot_seen.get(key) and (key, token) not in self.hot_done:
-                    if self.hot_pending.get(key) != token:
-                        self.hot_pending[key] = token
-                        self.hot_since = monotonic()
-                elif key in self.hot_pending:
-                    self.hot_pending.pop(key)
-                self.hot_seen[key] = token
-            self.flush_hot_folder(source)
-        except (OSError, ValueError) as exc:
-            self.statusBar().showMessage(f"Hot folder: {exc}")
-
-    def flush_hot_folder(self, source):
-        wait = self.hot_delay or self.hot_count
-        reached = self.hot_count and len(self.hot_pending) >= self.hot_count
-        idle = self.hot_delay and monotonic() - self.hot_since >= self.hot_delay
-        if not self.hot_pending or (wait and not (reached or idle or self.hot_force)):
+        inbox = self.hot_inbox
+        self.show_hot_status()
+        if inbox.busy or self.hot_exporting:
             return
-        if self.hot_export:
-            destination = self.hot_destination(source)
+        inbox.busy = True
+        on_table = {Path(asset.path) for asset in self.assets}
+        on_table.update(path for path, _, _ in inbox.ready)
+
+        def scanned(result):
+            inbox.busy = False
+            inbox.seen, inbox.read, ready, errors = result
+            inbox.ready.extend(ready)
+            if inbox is not self.hot_inbox or not self.monitor.isActive():
+                return
+            if errors:
+                self.hot_notice = errors[0]
+                self.statusBar().showMessage(self.hot_notice, 10000)
+            self.process_hot_table()
+
+        def scan_failed(exc):
+            inbox.busy = False
+            if inbox is self.hot_inbox and self.monitor.isActive():
+                self.hot_notice = str(exc)
+                self.show_hot_status()
+
+        self.run_job(None, lambda: inbox.scan(on_table), scanned, scan_failed)
+
+    def hot_delay_limit(self):
+        priority = self.hot_priority and any("_high" in Path(asset.path).stem.casefold() for asset in self.assets)
+        return (self.hot_priority, True) if priority else (self.hot_delay, False)
+
+    def process_hot_table(self):
+        if self.hot_exporting or self.hot_error:
+            self.show_hot_status()
+            return
+        inbox = self.hot_inbox
+        if self.hot_length and self.assets and self.shown_revision != self.revision:
+            self.show_hot_status()
+            return
+        if self.assets and self.hot_length and self.sheets:
+            height = self.sheets[0].height / 10
+            if height >= self.hot_length:
+                if height > self.hot_length and self.hot_last:
+                    first, item = self.hot_last
+                    if first > 0:
+                        path, _, assets = item
+                        del self.assets[first:first + len(assets)]
+                        self.hot_members.pop(path, None)
+                        inbox.ready.appendleft(item)
+                        self.fill_table()
+                        self.schedule_rebuild()
+                self.start_hot_export()
+                return
+        self.hot_last = None
+        while inbox.ready and (not self.hot_count or len(self.assets) < self.hot_count):
+            path, token, assets = item = inbox.ready.popleft()
+            if inbox.seen.get(path) != token:
+                continue
+            first = len(self.assets)
+            self.hot_members[path] = token
+            self.assets.extend(assets)
+            for asset in assets:
+                self.cache.pop((asset.path, asset.page, False), None)
+                self.cache.pop((asset.path, asset.page, True), None)
+            self.hot_since = monotonic()
+            if self.hot_length:
+                self.hot_last = first, item
+                break
+        if self.table.rowCount() != len(self.assets):
+            self.fill_table()
+            self.schedule_rebuild()
+        if self.hot_last is None and self.assets:
+            delay, _ = self.hot_delay_limit()
+            reached = self.hot_count and len(self.assets) >= self.hot_count
+            idle = delay and not inbox.busy and not inbox.ready and monotonic() - self.hot_since >= delay
+            if reached or idle:
+                self.start_hot_export()
+                return
+        self.show_hot_status()
+
+    def show_hot_status(self):
+        if not self.hot_locked():
+            return
+        delay, priority = self.hot_delay_limit()
+        items = []
+        if delay:
+            elapsed = min(delay, int(monotonic() - self.hot_since)) if self.assets else 0
+            items.append(tr("Priorità: %1/%2 sec" if priority else "Inattività: %1/%2 sec", elapsed, delay))
+        if self.hot_count:
+            items.append(tr("Immagini: %1/%2", len(self.assets), self.hot_count))
+        if self.hot_length:
+            height = self.sheets[0].height / 10 if self.assets and self.sheets else 0
+            items.append(tr("Lunghezza: %1/%2 cm", f"{height:g}", self.hot_length))
+        if self.hot_priority and not priority:
+            items.append(tr("Priorità: in attesa di un file _high"))
+        if self.hot_exporting:
+            items.insert(0, tr("Elaborazione PDF in corso…"))
+        elif self.hot_error:
+            items.insert(0, tr("Esportazione da riprovare con Avvia ora"))
+        elif not self.assets:
+            items.insert(0, tr("In attesa di immagini"))
+        elif not items:
+            items.append(tr("In attesa di Avvia ora"))
+        if self.hot_notice:
+            items.append(self.hot_notice)
+        self.sidebar.hot_status.setText("\n".join(items))
+        self.sidebar.hot_status.setToolTip(self.hot_error or self.hot_notice)
+
+    def start_hot_export(self):
+        inbox = self.hot_inbox
+        batch = tuple(self.assets)
+        self.hot_last = None
+        paths = {Path(asset.path) for asset in batch}
+        members = {path: token for path, token in self.hot_members.items()
+                   if path in paths and path.is_relative_to(inbox.source)}
+        run = next(self.export_ids)
+        report = self.export_panel.reported.emit
+        original = Path(batch[0].path).stem
+        target = inbox.destination / (original + ".pdf")
+        outputs = [target]
+
+        def failed(exc):
+            for path in outputs:
+                report(run, path, None, str(exc))
+            self.hot_exporting = False
+            self.hot_error = str(exc)
+            self.update_hot_controls()
+            self.show_hot_status()
+            self.statusBar().showMessage(tr(str(exc)), 15000)
+
+        try:
             settings = self.settings()
-            suffix = ".tiff" if self.hot_format == "TIFF" else ".pdf"
-        pending = list(self.hot_pending)
-        self.hot_force = False
-        self.hot_done.update(self.hot_pending.items())
-        self.hot_pending.clear()
-        if self.hot_export:
-            language = self.language.code
-
-            def licensed_hot():
-                LicenseProvider().verify(language)
-                return self.export_hot(pending, destination, suffix, settings, bool(wait))
-
-            def blocked(exc):
-                self.hot_done.difference_update((path, self.hot_seen.get(path)) for path in pending)
-                self.sidebar.hot_enabled.setChecked(False)
-                self.statusBar().showMessage(tr(str(exc)), 15000)
-
-            self.run_job("Elaborazione hot folder…", licensed_hot,
-                         lambda result: self.statusBar().showMessage(result, 15000), blocked)
-        else:
-            self.import_files(pending)
-
-    def hot_destination(self, source):
-        path = self.output_dir.text().strip()
-        if not path or not Path(path).is_dir():
-            raise ValueError("Scegli una cartella di destinazione per l’esportazione automatica.")
-        destination = Path(path).resolve()
-        if destination == source.resolve() or (self.hot_subfolders and destination.is_relative_to(source.resolve())):
-            raise ValueError("Le cartelle di ingresso e destinazione devono essere distinte.")
-        return destination
-
-    @staticmethod
-    def export_hot(paths, destination, suffix, settings, batch=False):
-        saved, errors = 0, []
-        groups = [paths] if batch else ([path] for path in paths)
-        for group in groups:
-            original = Path(group[0]).stem
-            try:
-                assets = [asset for path in group for asset in inspect(path)]
-                attempt = 1
-                reserved = None
-                while True:
-                    name = original if attempt == 1 else f"{original}-{attempt}"
-                    target = destination / (name + suffix)
-                    outputs = job_outputs(target, settings)
-                    if any(p.exists() for p, _ in outputs):
-                        attempt += 1
-                        continue
-                    if len(outputs) == 1 and outputs[0][0] == target:
-                        try:
-                            target.touch(exist_ok=False)
-                        except FileExistsError:
-                            attempt += 1
-                            continue
-                        reserved = target
+            for sequence in count(1):
+                name = original if sequence == 1 else f"{original}-{sequence}"
+                target = inbox.destination / (name + ".pdf")
+                outputs = [path for path, _ in job_outputs(target, settings)]
+                if not any(path.exists() for path in outputs):
                     break
-                try:
-                    export_job(target, assets, settings)
-                except Exception:
-                    if reserved is not None:
-                        reserved.unlink(missing_ok=True)
-                    raise
-                saved += 1
-            except Exception as exc:
-                errors.append(f"{original}: {exc}")
-        return f"Hot folder: {saved} file esportati." + (" " + " | ".join(errors) if errors else "")
+        except (OSError, ValueError) as exc:
+            self.assistant.record_error(exc)
+            failed(exc)
+            return
+
+        self.hot_exporting = True
+        self.hot_error = self.hot_notice = ""
+        self.update_hot_controls()
+        self.show_hot_status()
+        for path in outputs:
+            report(run, path, None, None)
+        language = self.language.code
+
+        def generate():
+            LicenseProvider().verify(language)
+            for path, token in members.items():
+                if fingerprint(path) != token:
+                    raise ValueError(f"{path.name}: il file è cambiato dopo l’importazione.")
+            reserved = len(outputs) == 1 and outputs[0] == target
+            if reserved:
+                target.touch(exist_ok=False)
+            try:
+                files = export_job(target, batch, settings, lambda path, value: report(run, path, value, None))
+            except Exception:
+                if reserved:
+                    target.unlink(missing_ok=True)
+                raise
+            return files, inbox.archive(members)
+
+        def saved(result):
+            files, errors = result
+            for path in files:
+                report(run, path, 100, None)
+            del self.assets[:len(batch)]
+            for path in members:
+                self.hot_members.pop(path, None)
+            self.fill_table()
+            self.edit_history.clear()
+            self.edit_state = self.job_state()
+            self.schedule_rebuild()
+            self.hot_exporting = False
+            if errors:
+                self.hot_notice = tr("PDF salvato. Impossibile archiviare: %1", errors[0])
+            self.hot_since = monotonic()
+            self.update_hot_controls()
+            self.show_hot_status()
+            self.export_finished(files)
+            if self.monitor.isActive():
+                self.process_hot_table()
+
+        self.run_job("Elaborazione hot folder…", generate, saved, failed)
 
     def run_job(self, status, operation, done, on_error=None):
         if status:
@@ -1485,4 +1657,6 @@ def main():
         window.statusBar().showMessage(tr("Modalità demo · Licenza DevStudio non disponibile"), 9000)
     if len(sys.argv) > 1:
         window.import_files(sys.argv[1:])
+    if window.sidebar.hot_start.isChecked() and window.hot_folder:
+        window.sidebar.hot_enabled.setChecked(True)
     sys.exit(app.exec())

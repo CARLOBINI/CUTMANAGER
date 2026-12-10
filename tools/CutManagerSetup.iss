@@ -43,7 +43,7 @@ Source: "{#CmCatalog}"; Flags: dontcopy
 
 [Icons]
 Name: "{group}\CutManager"; Filename: "{app}\CutManager.exe"; WorkingDir: "{app}"
-Name: "{autodesktop}\CutManager"; Filename: "{app}\CutManager.exe"; WorkingDir: "{app}"
+Name: "{autodesktop}\CutManager"; Filename: "{app}\CutManager.exe"; WorkingDir: "{app}"; Check: CreateDesktopShortcut
 
 [Run]
 Filename: "{app}\CutManager.exe"; Description: "{cm:LaunchProgram,CutManager}"; Flags: nowait postinstall skipifsilent
@@ -54,6 +54,11 @@ var
   PackageNames, MissingPackages: TArrayOfString;
   CacheDir, SelectedVersion: String;
   DownloadCount: Integer;
+
+function CreateDesktopShortcut: Boolean;
+begin
+  Result := not FileExists(ExpandConstant('{autodesktop}\CutManager.lnk'));
+end;
 
 procedure InitializeWizard;
 begin

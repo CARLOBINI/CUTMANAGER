@@ -256,6 +256,11 @@ class Assistant:
                   "gap_x", "gap_y", "marks", "barcode", "duplex", "mode", "fit", "bleed", "multiple", "run_copies")
         return {"software": "CutManager", "lingua": w.language.code,
                 "soggetti": len(w.assets), "altezza_foglio_mm": w.sheets[0].height if w.sheets else 0, "hot_folder": w.monitor.isActive(),
+                "condizioni_hot_folder": {
+                    "inattivita_secondi": w.hot_delay, "numero_immagini": w.hot_count,
+                    "lunghezza_cm": w.hot_length, "priorita_secondi": w.hot_priority,
+                    "in_esportazione": w.hot_exporting, "da_riprovare": bool(w.hot_error),
+                },
                 "impostazioni_mm": {key: settings[key] for key in fields}}
 
     def prompt(self):
@@ -267,6 +272,7 @@ class Assistant:
             "CutManager impagina file e genera output per Fotoba. Non attribuirgli funzioni RIP, driver o stampa fisica. "
             "Usa passi brevi, consulta la guida per dati tecnici e gli errori per diagnosi. Non inventare funzioni o conferme. "
             "Per mostrare una funzione usa start_tour, per un controllo point_at. "
+            "Per Hot Folder e aggiornamenti consulta le sezioni hotfolder e aggiornamenti. "
             f"Quando l'utente vuole vedere una dimostrazione di impaginazione Fotoba XLA o del trascinamento manuale, usa start_tour con id {XLA_DEMO_ID}. "
             "Usa gli strumenti solo per la richiesta dell'utente. Non chiedere codici, password o dati personali. "
             "Puoi aprire solo una bozza di segnalazione e non puoi inviarla. "

@@ -6,11 +6,11 @@ from .assistant_widgets import assistant_icon
 
 
 class ArtworkButton(QToolButton):
-    def __init__(self, path, key, label, action):
-        super().__init__(objectName="guide_" + key)
+    def __init__(self, path, key, label, action, size=(78, 70), object_name=None):
+        super().__init__(objectName=object_name or "guide_" + key)
         self.artwork = {state: QPixmap(str(path / f"{key}-{state}.png"))
                         for state in ("normal", "roll", "press")}
-        self.setFixedSize(78, 70)
+        self.setFixedSize(*size)
         self.setToolTip(label)
         self.setAccessibleName(label)
         self.setCursor(Qt.CursorShape.PointingHandCursor)

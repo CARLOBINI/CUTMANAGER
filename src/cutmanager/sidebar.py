@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QWidget,
 )
 
+from .config_dialogs import IndexPrintDialog
 from .layout import Settings, formats_from_text
 from .ui_state import remember_dialog
 
@@ -102,6 +103,7 @@ class Sidebar(QScrollArea):
         self.default = Settings()
         self.dialog_values = {key: getattr(self.default, key) for key in (*INDEX_FIELDS, *BARCODE_FIELDS, *OUTPUT_FIELDS)}
         self.applying = False
+        self.hot_panel_state = None
         self.area()
         self.impose()
         self.image_fit()
@@ -129,6 +131,8 @@ class Sidebar(QScrollArea):
         return body
 
     def save_panels(self):
+        if self.hot_panel_state is not None:
+            return
         self.prefs.setValue("StatoBarMO", "".join("1" if h.isChecked() else "0" for h in self.headers))
 
     @staticmethod
@@ -356,8 +360,9 @@ class Sidebar(QScrollArea):
         self.hot_enabled = QCheckBox("Enabled Hot Folder")
         self.hot_enabled.toggled.connect(self.hot_toggled.emit)
         layout.addWidget(self.hot_enabled)
-        self.row(layout, self.button("Settings…", self.hot_setup_requested.emit),
-                 self.button("Run now!", self.hot_run_requested.emit), None)
+        self.hot_settings = self.button("Settings…", self.hot_setup_requested.emit)
+        self.hot_run = self.button("Run now!", self.hot_run_requested.emit)
+        self.row(layout, self.hot_settings, self.hot_run, None)
         self.hot_start = QCheckBox("Autostart")
         self.hot_start.setChecked(self.prefs.value("hotStart", False, type=bool))
         self.hot_start.toggled.connect(lambda value: self.prefs.setValue("hotStart", value))
@@ -365,7 +370,29 @@ class Sidebar(QScrollArea):
         self.hot_preview.setChecked(self.prefs.value("hotPreview", True, type=bool))
         self.hot_preview.toggled.connect(lambda value: self.prefs.setValue("hotPreview", value))
         self.row(layout, self.hot_start, self.hot_preview)
+        self.hot_status = QLabel()
+        self.hot_status.setProperty("_no_translate", True)
+        self.hot_status.setWordWrap(True)
+        self.hot_status.hide()
+        layout.addWidget(self.hot_status)
 
+    def set_hot_active(self, active):
+        if active and self.hot_panel_state is None:
+            self.hot_panel_state = [header.isChecked() for header in self.headers]
+            for header in self.headers[:-1]:
+                header.setChecked(False)
+                header.setEnabled(False)
+            self.headers[-1].setChecked(True)
+            self.headers[-1].setEnabled(False)
+            self.ensureWidgetVisible(self.hot_enabled)
+        elif not active and self.hot_panel_state is not None:
+            for header, expanded in zip(self.headers, self.hot_panel_state):
+                header.setEnabled(True)
+                header.setChecked(expanded)
+            self.hot_panel_state = None
+            self.sync()
+        self.hot_settings.setEnabled(not active)
+        self.hot_status.setVisible(active)
 
     def clear_crop_when_enabled(self, enabled):
         if enabled and not self.applying:
@@ -425,7 +452,7 @@ class Sidebar(QScrollArea):
         original["mark_to_image"].setEnabled(crop)
         original["mark_margin"].setEnabled(crop)
         original["gera_size"].setEnabled(self.marks["Gera"].isChecked())
-        self.headers[1].setEnabled(not self.marks["Gera"].isChecked())
+        self.headers[1].setEnabled(self.hot_panel_state is None and not self.marks["Gera"].isChecked())
 
     def apply(self, settings):
         was_gera = self.marks["Gera"].isChecked()
@@ -516,12 +543,11 @@ class Sidebar(QScrollArea):
             self.inputs["width"].setValue(width)
 
     def index_dialog(self):
-        self.edit_options("Index Print", (
-            ("label", "Put file name label"), ("label_height", "Font Height (cm)"),
-            ("label_outside", "Put the name outside the image"),
-            ("index_band", "Put over Fotoba Cutmark"), ("index_side", "Put in the leftover line"),
-            ("index_width", "Maximum width (cm)"), ("order_in_name", "Order ID on file name"),
-            ("filename_suffix", "Suffix")))
+        dialog = IndexPrintDialog(self, self.dialog_values, self.marks["Fotoba"].isChecked())
+        remember_dialog(dialog, self.prefs, "indexPrintSettings")
+        if dialog.exec():
+            self.dialog_values.update(dialog.values())
+            self.notify()
 
     def barcode_dialog(self):
         self.edit_options("Barcode Fotoba", (
@@ -552,11 +578,6 @@ class Sidebar(QScrollArea):
                 w = QDoubleSpinBox()
                 w.setRange(0, 20)
                 w.setValue(value)
-            elif key in ("label_height", "index_width"):
-                w = QDoubleSpinBox()
-                w.setDecimals(2)
-                w.setRange(.1, 300 if key == "index_width" else 10)
-                w.setValue(value / 10)
             else:
                 w = QLineEdit(str(value))
             widgets[key] = w
@@ -574,8 +595,6 @@ class Sidebar(QScrollArea):
                     value = w.isChecked()
                 elif isinstance(w, QSpinBox) or key == "border":
                     value = w.value()
-                elif isinstance(w, QDoubleSpinBox):
-                    value = 10 * w.value()
                 else:
                     value = w.text().strip()
                 self.dialog_values[key] = value

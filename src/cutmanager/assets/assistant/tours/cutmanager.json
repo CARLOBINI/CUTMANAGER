@@ -164,14 +164,40 @@
       {
         "zona": "hotfolder",
         "testo": {
-          "it": "Configura la cartella di ingresso. Per l’esportazione automatica scegli una cartella di uscita distinta.",
-          "en": "Set the input folder. For automatic export, choose a separate output folder.",
-          "es": "Configura la carpeta de entrada. Para la exportación automática, elige una carpeta de salida distinta.",
-          "de": "Lege den Eingabeordner fest. Wähle für den automatischen Export einen separaten Ausgabeordner.",
-          "fr": "Définis le dossier d’entrée et un dossier de sortie distinct pour l’export automatique.",
-          "pt": "Configure a pasta de entrada. Para exportar automaticamente, escolha outra pasta de saída.",
-          "zh_CN": "设置输入文件夹。自动导出时请选择单独的输出文件夹。",
-          "ja": "入力フォルダーを設定します。自動書き出しには別の出力フォルダーを選びます。"
+          "it": "Configura le cartelle di ingresso e uscita, poi abilita Cartella automatica. Le altre sezioni si chiudono e qui puoi sempre disattivarla.",
+          "en": "Set the input and output folders, then enable Hot Folder. The other sections collapse and you can disable it here at any time.",
+          "es": "Configura las carpetas de entrada y salida y activa la carpeta supervisada. Las otras secciones se contraen y puedes desactivarla aquí.",
+          "de": "Lege Eingabe- und Ausgabeordner fest und aktiviere den Hotfolder. Die anderen Bereiche werden eingeklappt. Hier kannst du ihn jederzeit deaktivieren.",
+          "fr": "Choisis les dossiers d’entrée et de sortie, puis active le dossier surveillé. Les autres sections se replient et tu peux toujours le désactiver ici.",
+          "pt": "Configure as pastas de entrada e saída e ative a Pasta monitorada. As outras secções são recolhidas e pode desativá-la aqui.",
+          "zh_CN": "设置输入和输出文件夹，再启用监控文件夹。其他面板将折叠，你可以随时在这里停用。",
+          "ja": "入力と出力のフォルダーを設定して、監視フォルダーを有効にします。他のセクションは折りたたまれ、ここでいつでも無効にできます。"
+        }
+      },
+      {
+        "zona": "hotfolder",
+        "testo": {
+          "it": "I contatori mostrano inattività, immagini e lunghezza. Il primo criterio raggiunto avvia il PDF. Un nuovo file azzera il timer. Avvia ora esporta il tavolo subito.",
+          "en": "The counters show inactivity, image count and length. The first condition met starts the PDF. A new file resets the timer. Run now exports the current layout immediately.",
+          "es": "Los contadores muestran la inactividad, el número de imágenes y la longitud. El primer criterio cumplido genera el PDF. Un archivo nuevo reinicia el temporizador. Ejecutar ahora exporta el montaje actual.",
+          "de": "Die Zähler zeigen Inaktivität, Bildzahl und Länge. Das erste erreichte Kriterium startet die PDF-Ausgabe. Eine neue Datei setzt den Timer zurück. Jetzt starten exportiert sofort.",
+          "fr": "Les compteurs indiquent l’inactivité, le nombre d’images et la longueur. La première condition déclenche le PDF. Chaque nouveau fichier remet le compteur à zéro. Lancer maintenant exporte la planche.",
+          "pt": "Os contadores mostram a inatividade, o número de imagens e o comprimento. A primeira condição cumprida inicia o PDF. Um ficheiro novo reinicia o temporizador. Executar agora exporta o trabalho atual.",
+          "zh_CN": "计数器显示空闲时间、图像数量和长度。满足任一条件便生成 PDF。新文件会重置定时器。立即运行会直接导出当前拼版。",
+          "ja": "待機時間、画像枚数、長さを表示します。最初に満たした条件でPDF作成が始まります。新しいファイルでタイマーがリセットされ、今すぐ実行で即時に書き出せます。"
+        }
+      },
+      {
+        "zona": "hotfolder",
+        "testo": {
+          "it": "Dopo il salvataggio, il lotto lascia il tavolo e gli originali della Hot Folder vengono archiviati nella destinazione. Gli errori lasciano il lotto disponibile per riprovare.",
+          "en": "After saving, the batch leaves the layout and the Hot Folder originals are archived in the output folder. If export fails, the batch stays available for retry.",
+          "es": "Después de guardar, el lote sale del montaje y los originales se archivan en la carpeta de salida. Si falla la exportación, puedes reintentar el mismo lote.",
+          "de": "Nach dem Speichern wird der Stapel vom Tisch entfernt. Die Hotfolder-Originale werden im Ausgabeordner archiviert. Bei einem Fehler kann der Stapel erneut exportiert werden.",
+          "fr": "Après l’enregistrement, le lot quitte la planche et les originaux sont archivés dans le dossier de sortie. En cas d’échec, le lot reste disponible pour réessayer.",
+          "pt": "Depois de guardar, o lote sai da mesa e os originais são arquivados na pasta de saída. Se a exportação falhar, pode tentar novamente com o mesmo lote.",
+          "zh_CN": "保存后会从工作台移除本批图像，并在输出文件夹归档原文件。导出失败时可重试同一批次。",
+          "ja": "保存後、バッチがテーブルから取り除かれ、元のファイルは出力フォルダーに保管されます。失敗した場合、同じバッチを再試行できます。"
         }
       }
     ]

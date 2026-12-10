@@ -131,7 +131,7 @@
   },
   "Out Folder": {
     "it": "Cartella di uscita",
-    "en": "Output folder",
+    "en": "Out Folder",
     "es": "Carpeta de salida",
     "de": "Ausgabeordner",
     "fr": "Dossier de sortie",
@@ -141,7 +141,7 @@
   },
   "In Folder": {
     "it": "Cartella di ingresso",
-    "en": "Input folder",
+    "en": "In Folder",
     "es": "Carpeta de entrada",
     "de": "Eingabeordner",
     "fr": "Dossier d’entrée",
@@ -941,7 +941,7 @@
   },
   "Check Sub Folder": {
     "it": "Includi sottocartelle",
-    "en": "Include subfolders",
+    "en": "Check Sub Folder",
     "es": "Incluir subcarpetas",
     "de": "Unterordner einbeziehen",
     "fr": "Inclure les sous-dossiers",
@@ -1001,7 +1001,7 @@
   },
   "Put file name label": {
     "it": "Mostra il nome del file",
-    "en": "Show file name label",
+    "en": "Put file name label",
     "es": "Mostrar el nombre del archivo",
     "de": "Dateinamen anzeigen",
     "fr": "Afficher le nom du fichier",
@@ -1021,7 +1021,7 @@
   },
   "Put the name outside the image": {
     "it": "Nome fuori dall’immagine",
-    "en": "Name outside the image",
+    "en": "Put the name outside the image",
     "es": "Nombre fuera de la imagen",
     "de": "Name außerhalb des Bildes",
     "fr": "Nom hors de l’image",
@@ -1031,7 +1031,7 @@
   },
   "Put over Fotoba Cutmark": {
     "it": "Metti sopra le marche Fotoba",
-    "en": "Place over Fotoba marks",
+    "en": "Put over Fotoba Cutmark",
     "es": "Colocar sobre las marcas Fotoba",
     "de": "Über Fotoba-Marken platzieren",
     "fr": "Placer sur les repères Fotoba",
@@ -1041,7 +1041,7 @@
   },
   "Put in the leftover line": {
     "it": "Metti nello spazio residuo",
-    "en": "Place in remaining space",
+    "en": "Put in the leftover line",
     "es": "Colocar en el espacio restante",
     "de": "Im verbleibenden Bereich platzieren",
     "fr": "Placer dans l’espace restant",
@@ -1061,7 +1061,7 @@
   },
   "Order ID on file name": {
     "it": "ID ordine nel nome file",
-    "en": "Order ID in file name",
+    "en": "Order ID on file name",
     "es": "ID de pedido en el nombre",
     "de": "Auftrags-ID im Dateinamen",
     "fr": "ID de commande dans le nom",
@@ -1211,8 +1211,8 @@
   },
   "Hot folder disattivata.": {
     "it": "Hot folder disattivata.",
-    "en": "Hot folder disabled.",
-    "es": "Carpeta activa desactivada.",
+    "en": "Hot Folder disabled.",
+    "es": "Carpeta supervisada desactivada.",
     "de": "Hotfolder deaktiviert.",
     "fr": "Dossier surveillé désactivé.",
     "pt": "Pasta monitorada desativada.",
@@ -1838,5 +1838,495 @@
     "pt": "Não",
     "zh_CN": "否",
     "ja": "いいえ"
+  },
+  "Index Print Setting": {
+    "it": "Impostazioni stampa indice"
+  },
+  "Put Index Print": {
+    "it": "Aggiungi stampa indice"
+  },
+  "Hot Folder Configuration": {
+    "it": "Configurazione cartella automatica",
+    "en": "Hot Folder Configuration",
+    "es": "Configuración de carpeta supervisada",
+    "de": "Hotfolder-Konfiguration",
+    "fr": "Configuration du dossier surveillé",
+    "pt": "Configuração da pasta monitorada",
+    "ja": "監視フォルダーの設定",
+    "zh_CN": "监控文件夹设置"
+  },
+  "Close Job": {
+    "it": "Chiudi lavoro",
+    "en": "Close Job",
+    "es": "Cerrar trabajo",
+    "de": "Auftrag abschließen",
+    "fr": "Clôturer le travail",
+    "pt": "Fechar trabalho",
+    "ja": "ジョブを終了",
+    "zh_CN": "关闭作业"
+  },
+  "After inactivity of": {
+    "it": "Dopo inattività di",
+    "en": "After inactivity of",
+    "es": "Tras inactividad de",
+    "de": "Nach Inaktivität von",
+    "fr": "Après une inactivité de",
+    "pt": "Após inatividade de",
+    "ja": "無操作の経過時間",
+    "zh_CN": "空闲时间达到"
+  },
+  "After receiving": {
+    "it": "Dopo aver ricevuto",
+    "en": "After receiving",
+    "es": "Tras recibir",
+    "de": "Nach Empfang von",
+    "fr": "Après réception de",
+    "pt": "Após receber",
+    "ja": "受信数",
+    "zh_CN": "接收数量达到"
+  },
+  "After Printing": {
+    "it": "Dopo la stampa"
+  },
+  "Second": {
+    "it": "secondi",
+    "en": "seconds",
+    "es": "segundos",
+    "de": "Sekunden",
+    "fr": "secondes",
+    "pt": "segundos",
+    "ja": "秒",
+    "zh_CN": "秒"
+  },
+  "Image": {
+    "it": "immagini",
+    "en": "images",
+    "es": "imágenes",
+    "de": "Bilder",
+    "fr": "images",
+    "pt": "imagens",
+    "ja": "枚",
+    "zh_CN": "张图像"
+  },
+  "Auto Tiling": {
+    "it": "Tiling automatico"
+  },
+  "Use .MRK file": {
+    "it": "Usa file .MRK"
+  },
+  "Out Folder mrk:": {
+    "it": "Cartella di uscita MRK:"
+  },
+  "After priority": {
+    "it": "Dopo priorità",
+    "en": "Priority delay",
+    "es": "Espera prioritaria",
+    "de": "Prioritätswartezeit",
+    "fr": "Délai prioritaire",
+    "pt": "Espera prioritária",
+    "ja": "優先待機時間",
+    "zh_CN": "优先等待时间"
+  },
+  "Not available in CutManager": {
+    "it": "Funzione non disponibile in CutManager"
+  },
+  "Output options...": {
+    "it": "Opzioni di uscita..."
+  },
+  "Apply": {
+    "it": "Applica"
+  },
+  "Cancel": {
+    "it": "Annulla"
+  },
+  "Font Height (cm.)": {
+    "it": "Altezza carattere (cm)",
+    "en": "Font Height (cm.)",
+    "es": "Altura de fuente (cm)",
+    "de": "Schrifthöhe (cm)",
+    "fr": "Hauteur du texte (cm)",
+    "pt": "Altura da fonte (cm)",
+    "zh_CN": "字体高度（厘米）",
+    "ja": "文字の高さ（cm）"
+  },
+  "Maximum width (cm.)": {
+    "it": "Larghezza massima (cm)",
+    "en": "Maximum width (cm.)",
+    "es": "Anchura máxima (cm)",
+    "de": "Maximale Breite (cm)",
+    "fr": "Largeur maximale (cm)",
+    "pt": "Largura máxima (cm)",
+    "zh_CN": "最大宽度（厘米）",
+    "ja": "最大幅（cm）"
+  },
+  "File generati": {
+    "it": "File generati",
+    "en": "Generated files",
+    "es": "Archivos generados",
+    "de": "Exportierte Dateien",
+    "fr": "Fichiers générés",
+    "pt": "Ficheiros gerados",
+    "ja": "生成ファイル",
+    "zh_CN": "生成的文件"
+  },
+  "Avanzamento": {
+    "it": "Avanzamento",
+    "en": "Progress",
+    "es": "Progreso",
+    "de": "Fortschritt",
+    "fr": "Progression",
+    "pt": "Progresso",
+    "ja": "進捗",
+    "zh_CN": "进度"
+  },
+  "Completato": {
+    "it": "Completato",
+    "en": "Complete",
+    "es": "Completado",
+    "de": "Abgeschlossen",
+    "fr": "Terminé",
+    "pt": "Concluído",
+    "ja": "完了",
+    "zh_CN": "已完成"
+  },
+  "Errore": {
+    "it": "Errore",
+    "en": "Error",
+    "es": "Error",
+    "de": "Fehler",
+    "fr": "Erreur",
+    "pt": "Erro",
+    "ja": "エラー",
+    "zh_CN": "错误"
+  },
+  "Apri": {
+    "it": "Apri",
+    "en": "Open",
+    "es": "Abrir",
+    "de": "Öffnen",
+    "fr": "Ouvrir",
+    "pt": "Abrir",
+    "ja": "開く",
+    "zh_CN": "打开"
+  },
+  "Apri cartella del file": {
+    "it": "Apri cartella del file",
+    "en": "Open containing folder",
+    "es": "Abrir la carpeta del archivo",
+    "de": "Dateiordner öffnen",
+    "fr": "Ouvrir le dossier du fichier",
+    "pt": "Abrir pasta do ficheiro",
+    "ja": "保存先フォルダーを開く",
+    "zh_CN": "打开所在文件夹"
+  },
+  "Modifica dati immagini": {
+    "it": "Modifica dati immagini",
+    "en": "Edit Data Images",
+    "es": "Editar datos de imágenes",
+    "de": "Bilddaten bearbeiten",
+    "fr": "Modifier les images",
+    "pt": "Editar dados de imagens",
+    "ja": "画像データを編集",
+    "zh_CN": "编辑图像数据"
+  },
+  "Elimina tutte": {
+    "it": "Elimina tutte",
+    "en": "Delete All",
+    "es": "Eliminar todo",
+    "de": "Alle löschen",
+    "fr": "Tout supprimer",
+    "pt": "Eliminar tudo",
+    "ja": "すべて削除",
+    "zh_CN": "全部删除"
+  },
+  "Elimina selezione": {
+    "it": "Elimina selezione",
+    "en": "Delete Selected",
+    "es": "Eliminar selección",
+    "de": "Auswahl löschen",
+    "fr": "Supprimer la sélection",
+    "pt": "Eliminar seleção",
+    "ja": "選択項目を削除",
+    "zh_CN": "删除所选项"
+  },
+  "Eliminare tutte le immagini del lavoro?": {
+    "it": "Eliminare tutte le immagini del lavoro?",
+    "en": "Delete all images from this job?",
+    "es": "¿Eliminar todas las imágenes de este trabajo?",
+    "de": "Alle Bilder aus diesem Auftrag löschen?",
+    "fr": "Supprimer toutes les images de ce travail ?",
+    "pt": "Eliminar todas as imagens deste trabalho?",
+    "ja": "このジョブの画像をすべて削除しますか？",
+    "zh_CN": "删除此作业中的所有图像？"
+  },
+  "Sposta in alto": {
+    "it": "Sposta in alto",
+    "en": "Move Up",
+    "es": "Subir",
+    "de": "Nach oben",
+    "fr": "Monter",
+    "pt": "Mover para cima",
+    "ja": "上へ移動",
+    "zh_CN": "上移"
+  },
+  "Sposta in basso": {
+    "it": "Sposta in basso",
+    "en": "Move Down",
+    "es": "Bajar",
+    "de": "Nach unten",
+    "fr": "Descendre",
+    "pt": "Mover para baixo",
+    "ja": "下へ移動",
+    "zh_CN": "下移"
+  },
+  "Nome file": {
+    "it": "Nome file",
+    "en": "File name",
+    "es": "Nombre del archivo",
+    "de": "Dateiname",
+    "fr": "Nom du fichier",
+    "pt": "Nome do ficheiro",
+    "ja": "ファイル名",
+    "zh_CN": "文件名"
+  },
+  "Lunghezza montaggio": {
+    "it": "Lunghezza montaggio",
+    "en": "Layout length",
+    "es": "Longitud de imposición",
+    "de": "Montagelänge",
+    "fr": "Longueur du montage",
+    "pt": "Comprimento da montagem",
+    "ja": "面付けの長さ",
+    "zh_CN": "拼版长度"
+  },
+  "Inattività: %1/%2 sec": {
+    "it": "Inattività: %1/%2 sec",
+    "en": "Idle: %1/%2 sec",
+    "es": "Inactividad: %1/%2 s",
+    "de": "Leerlauf: %1/%2 Sek.",
+    "fr": "Inactivité : %1/%2 s",
+    "pt": "Inatividade: %1/%2 s",
+    "ja": "待機: %1/%2 秒",
+    "zh_CN": "空闲：%1/%2 秒"
+  },
+  "Priorità: %1/%2 sec": {
+    "it": "Priorità: %1/%2 sec",
+    "en": "Priority: %1/%2 sec",
+    "es": "Prioridad: %1/%2 s",
+    "de": "Priorität: %1/%2 Sek.",
+    "fr": "Priorité : %1/%2 s",
+    "pt": "Prioridade: %1/%2 s",
+    "ja": "優先: %1/%2 秒",
+    "zh_CN": "优先：%1/%2 秒"
+  },
+  "Immagini: %1/%2": {
+    "it": "Immagini: %1/%2",
+    "en": "Images: %1/%2",
+    "es": "Imágenes: %1/%2",
+    "de": "Bilder: %1/%2",
+    "fr": "Images : %1/%2",
+    "pt": "Imagens: %1/%2",
+    "ja": "画像: %1/%2",
+    "zh_CN": "图像：%1/%2"
+  },
+  "Lunghezza: %1/%2 cm": {
+    "it": "Lunghezza: %1/%2 cm",
+    "en": "Length: %1/%2 cm",
+    "es": "Longitud: %1/%2 cm",
+    "de": "Länge: %1/%2 cm",
+    "fr": "Longueur : %1/%2 cm",
+    "pt": "Comprimento: %1/%2 cm",
+    "ja": "長さ: %1/%2 cm",
+    "zh_CN": "长度：%1/%2 cm"
+  },
+  "Priorità: in attesa di un file _high": {
+    "it": "Priorità: in attesa di un file _high",
+    "en": "Priority: waiting for an _high file",
+    "es": "Prioridad: a la espera de un archivo _high",
+    "de": "Priorität: wartet auf eine _high-Datei",
+    "fr": "Priorité : en attente d’un fichier _high",
+    "pt": "Prioridade: a aguardar um ficheiro _high",
+    "ja": "優先: _high ファイルを待機",
+    "zh_CN": "优先：等待 _high 文件"
+  },
+  "In attesa di immagini": {
+    "it": "In attesa di immagini",
+    "en": "Waiting for images",
+    "es": "Esperando imágenes",
+    "de": "Wartet auf Bilder",
+    "fr": "En attente d’images",
+    "pt": "A aguardar imagens",
+    "ja": "画像を待機中",
+    "zh_CN": "等待图像"
+  },
+  "In attesa di Avvia ora": {
+    "it": "In attesa di Avvia ora",
+    "en": "Waiting for Run now",
+    "es": "Esperando Ejecutar ahora",
+    "de": "Wartet auf Jetzt starten",
+    "fr": "En attente de Lancer maintenant",
+    "pt": "A aguardar Executar agora",
+    "ja": "今すぐ実行を待機中",
+    "zh_CN": "等待立即运行"
+  },
+  "Elaborazione PDF in corso…": {
+    "it": "Elaborazione PDF in corso…",
+    "en": "Generating PDF…",
+    "es": "Generando PDF…",
+    "de": "PDF wird erstellt…",
+    "fr": "Création du PDF…",
+    "pt": "A gerar PDF…",
+    "ja": "PDF を作成中…",
+    "zh_CN": "正在生成 PDF…"
+  },
+  "Esportazione da riprovare con Avvia ora": {
+    "it": "Esportazione da riprovare con Avvia ora",
+    "en": "Retry the export with Run now",
+    "es": "Reintenta con Ejecutar ahora",
+    "de": "Export mit Jetzt starten erneut versuchen",
+    "fr": "Réessayez avec Lancer maintenant",
+    "pt": "Tente novamente com Executar agora",
+    "ja": "今すぐ実行で書き出しを再試行",
+    "zh_CN": "使用立即运行重试导出"
+  },
+  "Nessuna immagine pronta sul tavolo.": {
+    "it": "Nessuna immagine pronta sul tavolo.",
+    "en": "No images are ready on the table.",
+    "es": "No hay imágenes listas en la mesa.",
+    "de": "Keine Bilder auf dem Tisch bereit.",
+    "fr": "Aucune image prête sur la table.",
+    "pt": "Não há imagens prontas na mesa.",
+    "ja": "テーブルに処理可能な画像がありません。",
+    "zh_CN": "工作台上没有可处理的图像。"
+  },
+  "Controlla aggiornamenti": {
+    "it": "Controlla aggiornamenti",
+    "en": "Check for updates",
+    "es": "Buscar actualizaciones",
+    "de": "Nach Updates suchen",
+    "fr": "Rechercher des mises à jour",
+    "pt": "Procurar atualizações",
+    "ja": "更新を確認",
+    "zh_CN": "检查更新"
+  },
+  "Aggiornamenti CutManager": {
+    "it": "Aggiornamenti CutManager",
+    "en": "CutManager updates",
+    "es": "Actualizaciones de CutManager",
+    "de": "CutManager-Updates",
+    "fr": "Mises à jour de CutManager",
+    "pt": "Atualizações do CutManager",
+    "ja": "CutManager の更新",
+    "zh_CN": "CutManager 更新"
+  },
+  "Controllo aggiornamenti in corso…": {
+    "it": "Controllo aggiornamenti in corso…",
+    "en": "Checking for updates…",
+    "es": "Buscando actualizaciones…",
+    "de": "Suche nach Updates…",
+    "fr": "Recherche de mises à jour…",
+    "pt": "A procurar atualizações…",
+    "ja": "更新を確認中…",
+    "zh_CN": "正在检查更新…"
+  },
+  "Aggiornamento non riuscito. Riprova più tardi.": {
+    "it": "Aggiornamento non riuscito. Riprova più tardi.",
+    "en": "Update failed. Try again later.",
+    "es": "No se pudo actualizar. Inténtalo más tarde.",
+    "de": "Update fehlgeschlagen. Versuche es später erneut.",
+    "fr": "Échec de la mise à jour. Réessaie plus tard.",
+    "pt": "A atualização falhou. Tente novamente mais tarde.",
+    "ja": "更新できませんでした。後でもう一度お試しください。",
+    "zh_CN": "更新失败。请稍后重试。"
+  },
+  "CutManager %1 è già aggiornato.": {
+    "it": "CutManager %1 è già aggiornato.",
+    "en": "CutManager %1 is up to date.",
+    "es": "CutManager %1 está actualizado.",
+    "de": "CutManager %1 ist auf dem neuesten Stand.",
+    "fr": "CutManager %1 est à jour.",
+    "pt": "O CutManager %1 está atualizado.",
+    "ja": "CutManager %1 は最新です。",
+    "zh_CN": "CutManager %1 已是最新版本。"
+  },
+  "È disponibile CutManager %1. Scaricare e aprire il setup?": {
+    "it": "È disponibile CutManager %1. Scaricare e aprire il setup?",
+    "en": "CutManager %1 is available. Download and open the installer?",
+    "es": "CutManager %1 está disponible. ¿Descargar y abrir el instalador?",
+    "de": "CutManager %1 ist verfügbar. Installationsprogramm herunterladen und öffnen?",
+    "fr": "CutManager %1 est disponible. Télécharger et ouvrir le programme d’installation ?",
+    "pt": "O CutManager %1 está disponível. Transferir e abrir o instalador?",
+    "ja": "CutManager %1 を使用できます。インストーラーをダウンロードして開きますか？",
+    "zh_CN": "CutManager %1 已发布。是否下载并打开安装程序？"
+  },
+  "Scaricamento e verifica del setup firmato…": {
+    "it": "Scaricamento e verifica del setup firmato…",
+    "en": "Downloading and verifying the signed installer…",
+    "es": "Descargando y verificando el instalador firmado…",
+    "de": "Signiertes Installationsprogramm wird heruntergeladen und geprüft…",
+    "fr": "Téléchargement et vérification du programme d’installation signé…",
+    "pt": "A transferir e a verificar o instalador assinado…",
+    "ja": "署名済みインストーラーをダウンロードして検証中…",
+    "zh_CN": "正在下载并验证已签名的安装程序…"
+  },
+  "Attende questo tempo se nel lavoro c’è un file con _high nel nome.": {
+    "it": "Attende questo tempo se nel lavoro c’è un file con _high nel nome.",
+    "en": "Use this wait time if a filename in the job contains _high.",
+    "es": "Usar esta espera si un nombre de archivo contiene _high.",
+    "de": "Diese Wartezeit gilt, wenn ein Dateiname im Auftrag _high enthält.",
+    "fr": "Ce délai s’applique si le nom d’un fichier contient _high.",
+    "pt": "Usa este tempo se um nome de ficheiro contiver _high.",
+    "ja": "ファイル名に _high が含まれる場合の待機時間です。",
+    "zh_CN": "作业中文件名包含 _high 时使用此等待时间。"
+  },
+  "Seleziona una cartella di ingresso esistente.": {
+    "it": "Seleziona una cartella di ingresso esistente.",
+    "en": "Select an existing input folder.",
+    "es": "Selecciona una carpeta de entrada existente.",
+    "de": "Wähle einen vorhandenen Eingabeordner.",
+    "fr": "Sélectionne un dossier d’entrée existant.",
+    "pt": "Selecione uma pasta de entrada existente.",
+    "ja": "既存の入力フォルダーを選択してください。",
+    "zh_CN": "请选择已存在的输入文件夹。"
+  },
+  "Seleziona una destinazione distinta dalle cartelle monitorate.": {
+    "it": "Seleziona una destinazione distinta dalle cartelle monitorate.",
+    "en": "Select an output folder distinct from the input folder.",
+    "es": "Selecciona una carpeta de salida distinta de la entrada.",
+    "de": "Wähle einen anderen Ausgabeordner als den Eingabeordner.",
+    "fr": "Choisis un dossier de sortie distinct du dossier d’entrée.",
+    "pt": "Selecione uma pasta de saída distinta da pasta de entrada.",
+    "ja": "入力先とは別の出力フォルダーを選択してください。",
+    "zh_CN": "请选择与输入文件夹不同的输出文件夹。"
+  },
+  "PDF salvato. Impossibile archiviare: %1": {
+    "it": "PDF salvato. Impossibile archiviare: %1",
+    "en": "PDF saved. Could not archive: %1",
+    "es": "PDF guardado. No se pudo archivar: %1",
+    "de": "PDF gespeichert. Archivierung fehlgeschlagen: %1",
+    "fr": "PDF enregistré. Archivage impossible : %1",
+    "pt": "PDF guardado. Não foi possível arquivar: %1",
+    "ja": "PDF を保存しました。保管できませんでした: %1",
+    "zh_CN": "PDF 已保存。无法归档：%1"
+  },
+  "La hot folder non è disponibile. Controlla Settings.": {
+    "it": "La hot folder non è disponibile. Controlla Settings.",
+    "en": "The Hot Folder is unavailable. Check its settings.",
+    "es": "La carpeta supervisada no está disponible. Comprueba su configuración.",
+    "de": "Der Hotfolder ist nicht verfügbar. Prüfe seine Einstellungen.",
+    "fr": "Le dossier surveillé est indisponible. Vérifie ses paramètres.",
+    "pt": "A pasta monitorada está indisponível. Verifique as definições.",
+    "ja": "監視フォルダーを利用できません。設定を確認してください。",
+    "zh_CN": "监控文件夹不可用。请检查设置。"
+  },
+  "Elaborazione hot folder…": {
+    "it": "Elaborazione hot folder…",
+    "en": "Processing Hot Folder…",
+    "es": "Procesando la carpeta supervisada…",
+    "de": "Hotfolder wird verarbeitet…",
+    "fr": "Traitement du dossier surveillé…",
+    "pt": "A processar a pasta monitorada…",
+    "ja": "監視フォルダーを処理中…",
+    "zh_CN": "正在处理监控文件夹…"
   }
 }

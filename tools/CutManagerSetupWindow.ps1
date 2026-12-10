@@ -19,6 +19,7 @@ $knownInstall = Get-ItemProperty -LiteralPath 'HKCU:\Software\Microsoft\Windows\
 $script:worker = $null
 $script:downloadLog = $null
 $script:installedDestination = $null
+$script:installedVersion = $null
 $script:checks = @()
 $client = [Net.Http.HttpClient]::new()
 $client.Timeout = [TimeSpan]::FromSeconds(6)
@@ -87,6 +88,22 @@ $openFolder.add_Click({
     if ($script:installedDestination) { Invoke-Item -LiteralPath $script:installedDestination }
 })
 
+$openProgram = Add-Button (Text 'Apri programma' 'Open program') 418 548 188 34 'Bottom,Right'
+$openProgram.Visible = $false
+$openProgram.add_Click({
+    try {
+        $destination = $script:installedDestination
+        $exe = Join-Path $destination 'CutManager.exe'
+        if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) {
+            throw (Text 'CutManager.exe non trovato nella cartella di installazione.' 'CutManager.exe was not found in the installation folder.')
+        }
+        Start-Process -FilePath $exe -WorkingDirectory $destination -ErrorAction Stop
+        $form.Close()
+    } catch {
+        $status.Text = (Text 'Avvio non riuscito: ' 'Could not start CutManager: ') + $_.Exception.Message
+    }
+})
+
 function Registered-Version {
     if (-not $path.Text -or -not [IO.Path]::IsPathRooted($path.Text)) { return '' }
     $marker = Join-Path $path.Text 'cutmanager-version.txt'
@@ -106,6 +123,12 @@ function Update-Availability {
         $row.SubItems[2].Text = $state
     }
     $pathAbsolute = $path.Text -and [IO.Path]::IsPathRooted($path.Text)
+    $showOpen = -not $script:worker -and $script:installedDestination -and
+        $script:installedDestination.TrimEnd('\') -ieq $path.Text.TrimEnd('\') -and
+        $list.SelectedItems.Count -eq 1 -and $script:installedVersion -eq $list.SelectedItems[0].Text
+    $install.Visible = -not $showOpen
+    $openProgram.Visible = $showOpen
+    $form.AcceptButton = if ($showOpen) { $openProgram } else { $install }
     $install.Enabled = -not $script:worker -and $pathAbsolute -and $list.SelectedItems.Count -eq 1 -and $list.SelectedItems[0].Tag.Available
 }
 function Refresh-Versions {
@@ -153,7 +176,11 @@ function Complete-Refresh {
     }
     $script:checks = @()
     $refresh.Enabled = $true
-    $status.Text = Text 'Scegli una versione dalla lista e premi Scarica e installa.' 'Choose a version and click Download and install.'
+    if ($script:installedDestination) {
+        $status.Text = (Text 'Installato in ' 'Installed in ') + $script:installedDestination
+    } else {
+        $status.Text = Text 'Scegli una versione dalla lista e premi Scarica e installa.' 'Choose a version and click Download and install.'
+    }
     Update-Availability
 }
 
@@ -182,7 +209,10 @@ $install.add_Click({
             ('/DIR="' + $destination.TrimEnd('\') + '"'), ('/VERSION=' + $release.version),
             ('/LOG="' + $script:downloadLog + '"'), ('/LANG=' + $Language))
         if ($Offline) { $arguments += '/OFFLINE' }
-        $script:installedDestination = $destination
+        $script:installedDestination = $null
+        $script:installedVersion = $null
+        $script:pendingDestination = $destination
+        $script:pendingVersion = $release.version
         $openFolder.Visible = $false
         $script:worker = Start-Process -FilePath $Bootstrap -ArgumentList $arguments -WindowStyle Hidden -PassThru
         $install.Enabled = $false; $refresh.Enabled = $false; $path.Enabled = $false
@@ -206,14 +236,11 @@ $timer.add_Tick({
         $progress.Style = 'Continuous'
         $progress.Value = if ($code -eq 0) { 100 } else { 0 }
         if ($code -eq 0) {
+            $script:installedDestination = $script:pendingDestination
+            $script:installedVersion = $script:pendingVersion
+            $path.Text = $script:installedDestination
             $openFolder.Visible = $true
-            $destination = $script:installedDestination
-            $status.Text = (Text 'Installato in ' 'Installed in ') + $destination
-            try {
-                Start-Process -FilePath (Join-Path $destination 'CutManager.exe') -WorkingDirectory $destination -ErrorAction Stop
-            } catch {
-                $status.Text = (Text 'Installato. Avvia dal collegamento oppure apri la cartella: ' 'Installed. Launch from the shortcut or open the folder: ') + $destination
-            }
+            $status.Text = (Text 'Installato in ' 'Installed in ') + $script:installedDestination
         } else {
             $status.Text = (Text 'Installazione non riuscita. Registro: ' 'Installation failed. Log: ') + $script:downloadLog
         }

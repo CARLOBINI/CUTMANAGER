@@ -1,15 +1,19 @@
 from pathlib import Path
+import subprocess
+import sys
 
 from PySide6.QtCore import QDate, QEvent, QLocale, QPointF, QRectF, Qt, QTimer, QUrl
 from PySide6.QtGui import QColor, QDesktopServices, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
     QButtonGroup, QComboBox, QDialog, QFileDialog, QFrame, QHBoxLayout, QLabel,
-    QLineEdit, QPushButton, QRadioButton, QSizePolicy, QVBoxLayout, QWidget,
+    QLineEdit, QMessageBox, QPushButton, QRadioButton, QSizePolicy, QStyle, QVBoxLayout, QWidget,
 )
 
 from .i18n import tr
 from .licensing import MAX_SIZE, LicenseError, LicenseProvider
 from .ui_state import remember_dialog
+from .updates import check_update, download_update
+from .version import VERSION
 
 
 CARD_STYLE = """
@@ -189,6 +193,12 @@ class ProtectionDialog(QDialog):
         self.continue_button.setMinimumWidth(125)
         self.continue_button.clicked.connect(self.use_license)
         buttons.addWidget(self.demo)
+        self.update_button = QPushButton("Controlla aggiornamenti")
+        self.update_button.setObjectName("checkCutManagerUpdates")
+        self.update_button.setIcon(self.style().standardIcon(QStyle.StandardPixmap.SP_BrowserReload))
+        self.update_button.setVisible(startup and sys.platform == "win32")
+        self.update_button.clicked.connect(self.check_for_update)
+        buttons.addWidget(self.update_button)
         buttons.addStretch()
         buttons.addWidget(close)
         buttons.addWidget(self.continue_button)
@@ -272,9 +282,52 @@ class ProtectionDialog(QDialog):
     def set_busy(self, busy):
         self.busy = busy
         for widget in (self.hardware, self.internet, self.keys, self.serial, self.find_usb,
-                       self.verify_button, self.register, self.import_file):
+                       self.verify_button, self.register, self.import_file, self.update_button):
             widget.setEnabled(not busy)
         self.continue_button.setEnabled(not busy and self.active is not None)
+
+    def check_for_update(self):
+        if self.busy:
+            return
+        self.automatic = False
+        self.timer.stop()
+        self.continue_button.setText(tr("Avvia"))
+        self.set_busy(True)
+        self.notice("Controllo aggiornamenti in corso…")
+
+        def failed(exc):
+            if self.isVisible():
+                self.set_busy(False)
+                self.notice("Aggiornamento non riuscito. Riprova più tardi.")
+                QMessageBox.warning(self, tr("Aggiornamenti CutManager"),
+                                    tr("Aggiornamento non riuscito. Riprova più tardi.") + "\n\n" + str(exc))
+
+        def launch(path):
+            if not self.isVisible():
+                path.unlink(missing_ok=True)
+                path.parent.rmdir()
+                return
+            language = "it" if self.owner.language.code == "it" else "en"
+            subprocess.Popen([str(path), f"/LANG={language}"], cwd=path.parent)
+            self.reject()
+
+        def checked(update):
+            if not self.isVisible():
+                return
+            if update is None:
+                self.set_busy(False)
+                self.notice(tr("CutManager %1 è già aggiornato.", VERSION))
+                return
+            confirm = QMessageBox.question(self, tr("Aggiornamenti CutManager"),
+                                           tr("È disponibile CutManager %1. Scaricare e aprire il setup?", update.version))
+            if confirm != QMessageBox.StandardButton.Yes:
+                self.set_busy(False)
+                self.notice("")
+                return
+            self.notice("Scaricamento e verifica del setup firmato…")
+            self.owner.run_job(None, lambda: download_update(update), launch, failed)
+
+        self.owner.run_job(None, check_update, checked, failed)
 
     def discover(self, on_done=None):
         if self.busy:

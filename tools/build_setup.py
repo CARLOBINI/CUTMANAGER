@@ -8,6 +8,7 @@ from shutil import copy2
 from hashlib import file_digest
 from pathlib import Path
 import re
+from runpy import run_path
 import subprocess
 from tempfile import TemporaryDirectory
 from urllib.parse import urlsplit
@@ -136,7 +137,7 @@ def main():
     parser.add_argument("--iscc", type=Path, required=True)
     parser.add_argument("--app-dir", type=Path, required=True)
     parser.add_argument("--output", type=Path, default=ROOT / "dist/setup")
-    parser.add_argument("--version", default="0.1.2")
+    parser.add_argument("--version", default=run_path(str(ROOT / "src/cutmanager/version.py"))["VERSION"])
     parser.add_argument("--previous-packages", type=Path)
     parser.add_argument("--base-url", default=DEVSUPPORT,
                         help="Override with a loopback URL to test HTTP downloads")
@@ -218,10 +219,18 @@ def main():
                 stage = Path(staging)
                 for file in (setup, receipt):
                     copy2(file, stage / file.name)
-                (stage / setup.name).replace(output / setup.name)
-                (stage / receipt.name).replace(output / receipt.name)
+                versioned = f"CutManagerSetup-{version}.exe"
+                copy2(setup, stage / versioned)
+                with setup.open("rb") as stream:
+                    digest = file_digest(stream, "sha256").hexdigest()
+                manifest = stage / "update.json"
+                manifest.write_text(json.dumps({"schema": 1, "version": version, "sha256": digest}) + "\n",
+                                    encoding="utf-8")
+                for name in (setup.name, receipt.name, versioned, manifest.name):
+                    (stage / name).replace(output / name)
         else:
             (output / "windows-signing.json").unlink(missing_ok=True)
+            (output / "update.json").unlink(missing_ok=True)
 
 
 if __name__ == "__main__":

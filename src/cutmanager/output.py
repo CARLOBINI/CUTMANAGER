@@ -235,7 +235,7 @@ class Sources:
             raise ValueError("I PDF di origine hanno output intent diversi. Esportali in lavori separati.")
 
 
-def page_stream(pdf, sheet, s, sources, barcodes_cache):
+def page_stream(pdf, sheet, s, sources, barcodes_cache, frame_finished=None):
     unit = max(1., sheet.width * PT / 14400, sheet.height * PT / 14400)
     factor = PT / unit
     W, H = sheet.width * factor, sheet.height * factor
@@ -293,6 +293,8 @@ def page_stream(pdf, sheet, s, sources, barcodes_cache):
                            (frame.x, frame.y + b, b, frame.h - 2 * b),
                            (frame.x + frame.w - b, frame.y + b, b, frame.h - 2 * b)):
                 ops.append(box(*coords) + " f")
+        if frame_finished:
+            frame_finished()
     marks, barcodes = marks_for(sheet, s)
     for mark in marks:
         ops.extend((color(mark.color), box(mark.x, mark.y, mark.w, mark.h) + " f"))
@@ -353,7 +355,7 @@ def temporary_next_to(path):
         return Path(temp.name)
 
 
-def write_pdf(path, sheets, s):
+def write_pdf(path, sheets, s, progress=None, limit=95):
     if not sheets:
         raise ValueError("Il montaggio è vuoto.")
     outside = list(dict.fromkeys(frame.asset.title for sheet in sheets for frame in sheet.frames if frame.outside))
@@ -362,18 +364,31 @@ def write_pdf(path, sheets, s):
         if len(outside) > 4:
             names += f" e altri {len(outside) - 4}"
         raise ValueError(f"Correggi i soggetti fuori larghezza prima di esportare: {names}.")
+    total = sum(len(sheet.frames) for sheet in sheets)
+    done = last = 0
+
+    def frame_finished():
+        nonlocal done, last
+        done += 1
+        value = limit * done // total
+        if value > last:
+            progress(value)
+            last = value
+
+    if progress:
+        progress(0)
     with ExitStack() as stack:
         pdf = stack.enter_context(Pdf.new())
         pdf.docinfo["/Creator"] = "CutManager"
         sources = Sources(pdf, stack, s.normalize_pdf)
         barcodes = {}
         for sheet in sheets:
-            page_stream(pdf, sheet, s, sources, barcodes)
+            page_stream(pdf, sheet, s, sources, barcodes, frame_finished if progress else None)
         sources.apply_output_intent()
         pdf.save(path, min_version="1.7")
 
 
-def write_tiff(path, pdf_path, sheets, s):
+def write_tiff(path, pdf_path, sheets, s, progress=None):
     frames = []
     pixels = 0
     with PDFIUM_LOCK, pdfium.PdfDocument(pdf_path) as document:
@@ -385,11 +400,13 @@ def write_tiff(path, pdf_path, sheets, s):
             with closing(document[index]) as page:
                 with closing(page.render(scale=expected[0] / page.get_width())) as bitmap:
                     frames.append(bitmap.to_pil().convert("RGB"))
+            if progress:
+                progress(80 + 15 * (index + 1) // len(sheets))
     frames[0].save(path, format="TIFF", compression="tiff_lzw", dpi=(s.dpi, s.dpi),
                    save_all=True, append_images=frames[1:])
 
 
-def export(path, sheets, settings):
+def export(path, sheets, settings, progress=None):
     path = Path(path)
     suffix = path.suffix.lower()
     if suffix not in (".pdf", ".tif", ".tiff"):
@@ -399,10 +416,10 @@ def export(path, sheets, settings):
     pdf_path = temporary_next_to(path.with_suffix(".pdf"))
     output = pdf_path
     try:
-        write_pdf(pdf_path, sheets, settings)
+        write_pdf(pdf_path, sheets, settings, progress, limit=95 if suffix == ".pdf" else 79)
         if suffix != ".pdf":
             output = temporary_next_to(path)
-            write_tiff(output, pdf_path, sheets, settings)
+            write_tiff(output, pdf_path, sheets, settings, progress)
         output.replace(path)
     finally:
         pdf_path.unlink(missing_ok=True)
@@ -427,13 +444,14 @@ def job_outputs(path, settings):
             for ending, omit in variants]
 
 
-def export_job(path, assets, settings):
+def export_job(path, assets, settings, progress=None):
     outputs = job_outputs(path, settings)
     if not settings.multiple:
         effective, active = outputs[0]
         if effective != Path(path) and effective.exists():
             raise FileExistsError(f"Esiste già {effective.name}.")
-        export(effective, impose(assets, active), active)
+        notify = (lambda value: progress(effective, value)) if progress else None
+        export(effective, impose(assets, active), active, notify)
         return [effective]
 
     files = [dest for dest, _ in outputs]
@@ -444,7 +462,8 @@ def export_job(path, assets, settings):
         for dest, variant in outputs:
             work = temporary_next_to(dest)
             temporary.append(work)
-            write_pdf(work, impose(assets, variant), variant)
+            notify = (lambda value: progress(dest, value)) if progress else None
+            write_pdf(work, impose(assets, variant), variant, notify)
         for work, dest in zip(temporary, files):
             work.rename(dest)
             published.append(dest)

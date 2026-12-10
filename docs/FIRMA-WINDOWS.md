@@ -45,3 +45,33 @@ JSON riportano anche gli SHA-256 dei singoli file.
 La build locale contiene anche la cartella `packages` accanto al setup. Per
 collaudare un setup firmato i cui pacchetti sono ancora locali, avvialo con
 `CutManagerSetup.exe /OFFLINE`.
+
+## Aggiornamenti dalla schermata di protezione
+
+Aggiorna `src/cutmanager/version.py` e usa lo stesso numero nel setup.
+Per la versione 0.1.7 il setup riutilizza i pacchetti già pubblicati delle
+versioni precedenti con `--previous-packages dist/Setup-0.1.3-Signed/packages`.
+
+La build firmata produce `CutManagerSetup.exe`, una copia con la versione
+nel nome, `update.json` e la cartella `packages`. Il manifest contiene
+la versione e l'impronta SHA-256 del setup con il nome versionato.
+
+Pubblica in quest'ordine sotto `X:\CutManager`.
+
+1. Copia in `packages` i nuovi ZIP. Conserva gli ZIP delle versioni precedenti.
+2. Carica `CutManagerSetup-<versione>.exe`. Verifica il download HTTPS,
+   l'impronta SHA-256 e la firma del file scaricato.
+3. Aggiorna `CutManagerSetup.exe`, il link di installazione pubblico.
+4. Pubblica `update.json` per ultimo. Verifica che il catalogo HTTP indichi
+   la nuova versione e che i pacchetti siano disponibili in Gestione Release.
+
+Su Windows, **Controlla aggiornamenti** nella schermata di protezione
+legge il manifest da `https://devsupport.it/CutManager/update.json`.
+Se trova una versione più recente, chiede conferma, scarica il setup
+versionato e verifica l'impronta, la firma Authenticode di **DEVSTUDIO SRL**
+e la marca temporale. Avvia il setup e chiude la schermata di protezione.
+Gestione Release continua a gestire la scelta della versione, il download
+dei componenti e la riapertura di CutManager.
+
+I client con versioni precedenti alla 0.1.7 usano una prima volta il link
+pubblico del setup. Dalla 0.1.7 possono usare il pulsante nel programma.
