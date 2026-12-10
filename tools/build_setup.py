@@ -3,6 +3,7 @@
 import argparse
 from datetime import date
 import json
+import os
 from shutil import copy2
 from hashlib import file_digest
 from pathlib import Path
@@ -155,11 +156,16 @@ def main():
         parser.error("--base-url must be DevSupport or a local test endpoint")
     signer = None
     if args.sign or args.signing_config:
-        signer = ["powershell.exe", "-NoProfile", "-NonInteractive", "-File",
+        system = Path(os.environ.get("SystemRoot", r"C:\Windows"))
+        powershell = system / "System32/WindowsPowerShell/v1.0/powershell.exe"
+        signer = [str(powershell), "-NoProfile", "-NonInteractive", "-File",
                   str(ROOT / "tools/Sign-CutManagerSetup.ps1")]
+        # Windows PowerShell must load its own Security module when the build
+        # was started from PowerShell 7.
+        signing_env = {key: value for key, value in os.environ.items() if key.lower() != "psmodulepath"}
         if args.signing_config:
             signer.extend(["-ConfigPath", str(args.signing_config.resolve())])
-        subprocess.run([*signer, "-Check"], check=True)
+        subprocess.run([*signer, "-Check"], check=True, env=signing_env)
     output = args.output.resolve()
     previous = read_previous(args.previous_packages)
     version_key = lambda value: tuple(map(int, value.split(".")))
@@ -203,7 +209,7 @@ def main():
         )
         if signer:
             setup = build_output / "CutManagerSetup.exe"
-            subprocess.run([*signer, "-SetupPath", str(setup)], check=True)
+            subprocess.run([*signer, "-SetupPath", str(setup)], check=True, env=signing_env)
             receipt = build_output / "windows-signing.json"
             if not receipt.is_file():
                 raise RuntimeError("Ricevuta di firma assente.")

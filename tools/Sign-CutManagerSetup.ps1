@@ -1,6 +1,7 @@
 ﻿[CmdletBinding(DefaultParameterSetName='Sign')]
 param(
-    [Parameter(Mandatory, ParameterSetName='Sign')][string]$SetupPath,
+    [Parameter(Mandatory, ParameterSetName='Sign')][Alias('SetupPath')][string]$ExePath,
+    [Parameter(ParameterSetName='Sign')][string]$ReceiptPath,
     [Parameter(Mandatory, ParameterSetName='Check')][switch]$Check,
     [string]$ConfigPath
 )
@@ -36,7 +37,7 @@ function Find-SignTool {
 }
 
 $tool = Find-SignTool
-$description = 'CutManager Setup'
+$description = if ($Check) { 'CutManager' } else { [IO.Path]::GetFileNameWithoutExtension($ExePath) }
 $signArguments = @('sign', '/fd', 'SHA256', '/td', 'SHA256', '/tr', 'http://timestamp.acs.microsoft.com',
     '/d', $description)
 switch ($config.provider) {
@@ -88,28 +89,47 @@ if ($Check) {
     return
 }
 
-$setup = (Resolve-Path -LiteralPath $SetupPath).Path
-if ([IO.Path]::GetFileName($setup) -ine 'CutManagerSetup.exe') { throw 'Il file da firmare deve essere CutManagerSetup.exe.' }
+$setup = (Resolve-Path -LiteralPath $ExePath).Path
+$name = [IO.Path]::GetFileName($setup)
+if ($name -notin @('CutManagerSetup.exe','CutManager.exe','LicenseEngine.exe')) { throw 'Eseguibile non previsto dalla release CutManager.' }
+if (-not $ReceiptPath) { $ReceiptPath = Join-Path (Split-Path -Parent $setup) 'windows-signing.json' }
+if ($name -eq 'LicenseEngine.exe' -and (Get-AuthenticodeSignature -LiteralPath $setup).Status -eq 'Valid') {
+    & $tool verify /pa /v $setup | Out-Host
+    if ($LASTEXITCODE -ne 0) { throw 'Firma esistente del motore di licenza non verificata.' }
+    return
+}
 $metadata = $null
 try {
     if ($config.provider -eq 'artifact') {
         $metadata = Join-Path ([IO.Path]::GetTempPath()) ('cutmanager-signing-'+[guid]::NewGuid().ToString('N')+'.json')
-        [ordered]@{
+        $settings = [ordered]@{
             Endpoint = $config.endpoint
             CodeSigningAccountName = $config.account
             CertificateProfileName = $config.profile
             CorrelationId = [guid]::NewGuid().ToString()
-        } | ConvertTo-Json | Set-Content -LiteralPath $metadata -Encoding UTF8
+        }
+        if ($config.azureCliOnly -eq $true) {
+            $settings.ExcludeCredentials = @(
+                'EnvironmentCredential', 'WorkloadIdentityCredential', 'ManagedIdentityCredential',
+                'SharedTokenCacheCredential', 'VisualStudioCredential', 'VisualStudioCodeCredential',
+                'AzurePowerShellCredential', 'AzureDeveloperCliCredential', 'InteractiveBrowserCredential'
+            )
+        }
+        [IO.File]::WriteAllText($metadata, ($settings | ConvertTo-Json), [Text.UTF8Encoding]::new($false))
         $signArguments += @('/dlib', $dlib, '/dmdf', $metadata)
     }
     & $tool @signArguments $setup | Out-Host
     if ($LASTEXITCODE -ne 0) { throw 'Firma Authenticode non riuscita.' }
-    & $tool verify /pa /tw $setup | Out-Host
+    & $tool verify /pa /v /tw $setup | Out-Host
     if ($LASTEXITCODE -ne 0) { throw 'SignTool non ha convalidato la firma e la marcatura temporale.' }
     $signature = Get-AuthenticodeSignature -LiteralPath $setup
     if ($signature.Status -ne 'Valid' -or -not $signature.TimeStamperCertificate -or
             ($config.provider -eq 'certificate' -and $signature.SignerCertificate.Thumbprint -ne $config.thumbprint)) {
         throw 'Firma, editore o marcatura temporale non validi.'
+    }
+    if ($config.publisher -and $signature.SignerCertificate.GetNameInfo(
+            [Security.Cryptography.X509Certificates.X509NameType]::SimpleName, $false) -ine $config.publisher) {
+        throw 'Il firmatario effettivo non coincide con quello configurato.'
     }
     $receipt = [ordered]@{
         file = [IO.Path]::GetFileName($setup)
@@ -118,7 +138,7 @@ try {
         status = 'Valid'
         sha256 = (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLowerInvariant()
     }
-    $receipt | ConvertTo-Json | Set-Content -LiteralPath ((Split-Path -Parent $setup) + '/windows-signing.json') -Encoding UTF8
+    $receipt | ConvertTo-Json | Set-Content -LiteralPath $ReceiptPath -Encoding UTF8
 } finally {
     if ($metadata -and (Test-Path -LiteralPath $metadata)) { Remove-Item -LiteralPath $metadata }
 }
