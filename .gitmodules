@@ -1,0 +1,3 @@
+[submodule "vendor/paneltools"]
+	path = vendor/paneltools
+	url = https://github.com/CARLOBINI/PanelTools.git

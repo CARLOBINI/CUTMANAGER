@@ -32,7 +32,7 @@ def component(relative):
         return "license"
     if head in (("_internal", "PySide6"), ("_internal", "shiboken6"), ("_internal", "Qt6Core.dll")):
         return "qt"
-    if head == ("_internal", "cutmanager") or relative.name == "CutManager.exe":
+    if head in (("_internal", "cutmanager"), ("_internal", "paneltools")) or relative.name == "CutManager.exe":
         return "app"
     return "runtime"
 

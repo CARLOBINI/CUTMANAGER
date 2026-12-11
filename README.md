@@ -196,6 +196,7 @@ resta da fare.
 Con Python 3.11 x64 in un ambiente virtuale:
 
 ```powershell
+git submodule update --init --recursive
 python -m pip install -r requirements.txt PyInstaller==6.22.3
 .\build.ps1
 $env:PYTHONPATH = 'src'
@@ -207,3 +208,13 @@ Con una licenza attiva puoi esportare anche da console con i parametri predefini
 ```powershell
 Start-Process -FilePath '.\dist\CutManager\CutManager.exe' -ArgumentList '--export "montaggio.pdf" "sorgente.pdf"' -Wait -PassThru
 ```
+
+### Pannellizzazione e Mosaico
+
+Il pulsante nella barra apre [PanelTools](https://github.com/CARLOBINI/PanelTools)
+nella lingua corrente. La scheda Pannellizzazione separa l’arte in pannelli
+con sovrapposizione ai giunti. La scheda Mosaico calcola fuga, faccia finita
+e ripiego della tela. **Genera e importa PDF** aggiunge i pannelli al lavoro
+aperto; i file si salvano nella cartella scelta e il lavoro conserva i riferimenti.
+Il modulo è un sottomodulo Git, da inizializzare anche dopo il clone. Per D8i,
+vedi [contratto e procedura di integrazione](vendor/paneltools/docs/INTEGRAZIONE-D8I.md).

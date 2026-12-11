@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
+from itertools import groupby
 from math import isfinite
 from pathlib import Path
 
@@ -17,6 +18,7 @@ class Asset:
     manual_width: float = 0
     manual_height: float = 0
     manual_row_start: bool = False
+    panel_ready: bool = False
 
     @property
     def title(self):
@@ -177,6 +179,10 @@ def formats_from_text(text):
 
 
 def candidates(asset, settings):
+    if asset.panel_ready:
+        w, h = (asset.height, asset.width) if asset.rotation % 180 else (asset.width, asset.height)
+        yield asset.rotation, asset.manual_width or w, asset.manual_height or h
+        return
     if asset.manual_width and asset.manual_height:
         yield (asset.rotation, asset.manual_width + settings.bleed * 2,
                asset.manual_height + settings.bleed * 2)
@@ -267,7 +273,8 @@ def _impose(assets, s):
             sizes = choices[:1]
         variants.extend((asset, sizes, outside, source_index, copy_index) for copy_index in range(asset.copies))
     if not s.insertion_order:
-        variants.sort(key=lambda a: a[1][0][2], reverse=True)
+        variants = [item for ready, block in groupby(variants, key=lambda a: a[0].panel_ready)
+                    for item in (block if ready else sorted(block, key=lambda a: a[1][0][2], reverse=True))]
 
     sheets = []
     sheet = Sheet(s.width)
@@ -508,6 +515,10 @@ def bleed_axis(start, length, inner_start, inner_length, bleed, pixel):
 
 
 def image_tiles(frame, s):
+    if frame.asset.panel_ready:
+        full = frame.x, frame.y, frame.w, frame.h
+        yield full, full, False, False
+        return
     x, y, w, h = content_rect(frame, s)
     if not s.bleed or s.bleed_fit not in ("Mirror", "Pixel"):
         yield (x, y, w, h), (frame.x, frame.y, frame.w, frame.h), False, False

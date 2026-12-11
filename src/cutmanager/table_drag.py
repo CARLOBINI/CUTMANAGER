@@ -71,10 +71,11 @@ class SheetDrag:
             for column, frame in enumerate(row):
                 moved = frame is self.source
                 w, h = (self.width, self.height) if moved else (frame.w, frame.h)
+                padding = 0 if frame.asset.panel_ready else self.settings.bleed * 2
                 asset = replace(frame.asset, copies=1, rotation=self.rotation if moved else frame.rotation,
                                 rotation_locked=frame.asset.rotation_locked or (moved and self.rotation != frame.rotation),
-                                manual_width=w - self.settings.bleed * 2,
-                                manual_height=h - self.settings.bleed * 2,
+                                manual_width=w - padding,
+                                manual_height=h - padding,
                                 manual_row_start=bool(assets and column == 0))
                 prior = assets[-1] if assets else None
                 if column and last_source == frame.source_index and replace(prior, copies=1, manual_row_start=False) == asset:

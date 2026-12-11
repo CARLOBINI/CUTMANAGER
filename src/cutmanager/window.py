@@ -30,6 +30,7 @@ from .layout import (
 )
 from .formats import SOURCE_FILTERS, SUPPORTED
 from .output import barcode_image, barcode_key, export_job, inspect, job_outputs, thumbnail
+from .panel_integration import choose_panels
 from .sidebar import Sidebar
 from .i18n import Language, tr
 from .assistant import Assistant
@@ -391,6 +392,7 @@ class Window(QMainWindow):
     def toolbar(self):
         return XojoToolbar(ASSETS / "toolbar", (
             ("open", "Apri file", self.choose_files),
+            ("panels-open", "Pannellizzazione e Mosaico", self.open_panel_tools),
             ("preview", "Anteprima", self.refresh_preview),
             ("export", "Esporta", self.choose_export),
         ), self.assistant_from_toolbar, self.assistant_menu_from_toolbar)
@@ -414,6 +416,7 @@ class Window(QMainWindow):
             action.setShortcut(shortcut)
             action.triggered.connect(handler)
             menu.addAction(action)
+        menu.addAction("Pannellizzazione e Mosaico", self.open_panel_tools)
         menu.addAction("Rapporto", self.show_report)
         edit = self.edit_menu = self.menuBar().addMenu("&Modifica")
         undo = edit.addAction("Annulla modifica", self.edit_history.undo)
@@ -613,6 +616,20 @@ class Window(QMainWindow):
             self.assets.clear()
             self.fill_table()
             self.changed()
+
+    def open_panel_tools(self):
+        if self.hot_locked():
+            return
+        index = self.table.currentRow()
+        selected = self.assets[index] if 0 <= index < len(self.assets) else None
+        assets = choose_panels(self, selected)
+        if assets:
+            first = len(self.assets)
+            self.assets.extend(assets)
+            self.right_tabs.setCurrentIndex(0)
+            self.fill_table(first)
+            self.changed()
+            self.assistant.record_activity({"azione": "pannelli e mosaico", "file": len(assets)})
 
     def choose_files(self):
         if self.hot_locked():
@@ -878,7 +895,8 @@ class Window(QMainWindow):
             shape_fields = ("mode", "format_width", "format_height", "formats", "tolerance", "auto_tolerance",
                             "gera_size", "allow_overflow", "marks", "insertion_order", "column_first")
             if any(getattr(previous, key) != getattr(current, key) for key in shape_fields):
-                self.assets = [replace(asset, manual_width=0, manual_height=0, manual_row_start=False)
+                self.assets = [asset if asset.panel_ready else
+                               replace(asset, manual_width=0, manual_height=0, manual_row_start=False)
                                for asset in self.assets]
                 state = self.job_state()
         if self.edit_state is not None and state != self.edit_state:

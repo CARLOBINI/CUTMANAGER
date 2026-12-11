@@ -2328,5 +2328,15 @@
     "pt": "A processar a pasta monitorada…",
     "ja": "監視フォルダーを処理中…",
     "zh_CN": "正在处理监控文件夹…"
+  },
+  "Pannellizzazione e Mosaico": {
+    "it": "Pannellizzazione e Mosaico",
+    "en": "Tiling and Mosaic",
+    "es": "Panelización y mosaico",
+    "de": "Kacheln und Mosaik",
+    "fr": "Panneaux et mosaïque",
+    "pt": "Painéis e mosaico",
+    "ja": "パネル分割とモザイク",
+    "zh_CN": "分块和拼画"
   }
 }
