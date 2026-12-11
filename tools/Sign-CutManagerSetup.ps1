@@ -91,7 +91,7 @@ if ($Check) {
 
 $setup = (Resolve-Path -LiteralPath $ExePath).Path
 $name = [IO.Path]::GetFileName($setup)
-if ($name -notin @('CutManagerSetup.exe','CutManager.exe','LicenseEngine.exe')) { throw 'Eseguibile non previsto dalla release CutManager.' }
+if ($name -notin @('CutManagerSetup.exe','CutManager.exe','LicenseEngine.exe','PanelTools.exe')) { throw 'Eseguibile non previsto dalla release CutManager.' }
 if (-not $ReceiptPath) { $ReceiptPath = Join-Path (Split-Path -Parent $setup) 'windows-signing.json' }
 if ($name -eq 'LicenseEngine.exe' -and (Get-AuthenticodeSignature -LiteralPath $setup).Status -eq 'Valid') {
     & $tool verify /pa /v $setup | Out-Host

@@ -37,6 +37,9 @@ pacchetti firmati. Firma gli eseguibili prima di creare gli ZIP. Lo script
 preserva una firma valida del motore di licenza, genera la configurazione
 temporanea per SignTool in UTF-8 senza BOM e usa SHA-256 con timestamp RFC 3161.
 
+Per il programma autonomo PanelTools, lo stesso script accetta anche
+`PanelTools.exe`; conserva la ricevuta accanto alla build.
+
 Per ogni EXE esegui `signtool verify /pa /v /tw <percorso.exe>`. Per gli
 eseguibili firmati con il profilo DEVSTUDIO il certificato deve identificare
 **DEVSTUDIO SRL** e la verifica deve riportare la marca temporale. Le ricevute
